@@ -1,5 +1,9 @@
 # Cérebro de Licitações
 
+**[Abrir o painel de demonstração](https://cerebro-de-licitacoes.fabieana.chatgpt.site)**
+
+Teste pelo navegador com um pregão fictício. Você pode cadastrar outro pregão, editar o kit e gerar a planilha de preços. Cada aba começa com dados próprios e volta ao exemplo inicial ao recarregar. As análises com Gemini estão disponíveis na versão instalada.
+
 Painel local para acompanhar pregões eletrônicos, da leitura do edital à montagem da proposta. O sistema reúne prazos, anexos, requisitos técnicos e custos de cada processo em um só lugar.
 
 ![Painel com um pregão fictício aguardando decisão](docs/painel.png)
