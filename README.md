@@ -2,7 +2,7 @@
 
 **[Abrir o painel de demonstração](https://cerebro-de-licitacoes.fabieana.chatgpt.site)**
 
-Teste pelo navegador com um pregão fictício. Você pode cadastrar outro pregão, editar o kit e gerar a planilha de preços. Cada aba começa com dados próprios e volta ao exemplo inicial ao recarregar. As análises com Gemini estão disponíveis na versão instalada.
+Teste pelo navegador com um pregão fictício. Você pode cadastrar outro pregão, editar o kit e gerar a planilha de preços. Cada aba começa com dados próprios e volta ao exemplo inicial ao recarregar. Para fazer a triagem e a auditoria online, informe sua própria chave do Google AI Studio em **Configurações**. A chave fica na aba e os documentos selecionados são enviados ao Google mediante confirmação.
 
 Painel local para acompanhar pregões eletrônicos, da leitura do edital à montagem da proposta. O sistema reúne prazos, anexos, requisitos técnicos e custos de cada processo em um só lugar.
 
