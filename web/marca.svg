@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Cérebro de Licitações">
+  <rect width="64" height="64" rx="16" fill="#1755b1"/>
+  <path d="m11 35 21 11 21-11v6L32 52 11 41z" fill="#78bcff"/>
+  <path d="m11 27 21 11 21-11v6L32 44 11 33z" fill="#b5dcff"/>
+  <path d="M11 25 32 13l21 12-9 5-12-7-12 7z" fill="#fff"/>
+  <path d="m23 31 9-5 9 5-9 5z" fill="#e1efff"/>
+</svg>

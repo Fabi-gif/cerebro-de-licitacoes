@@ -1,0 +1,10 @@
+/data/
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite*
+*.lnk
+__pycache__/
+*.py[cod]
+.venv/

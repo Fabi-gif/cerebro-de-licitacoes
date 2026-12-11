@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cérebro de Licitações · Central de análise</title>
+<link rel="icon" type="image/svg+xml" href="/marca.svg">
+<style>
+  :root {
+    --navy: #1B365D;
+    --steel: #2C5282;
+    --bg: #F1F5F9;
+    --card: #FFFFFF;
+    --border: #E2E8F0;
+    --ink: #0F172A;
+    --muted: #64748B;
+    --ok-bg: #DCFCE7; --ok-fg: #166534;
+    --warn-bg: #FEF3C7; --warn-fg: #92400E;
+    --bad-bg: #FEE2E2; --bad-fg: #991B1B;
+    --info-bg: #DBEAFE; --info-fg: #1E40AF;
+    --input-bg: #EBF5FF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--ink); display: flex; min-height: 100vh;
+  }
+  /* Sidebar */
+  aside {
+    width: 255px; background: var(--navy); color: #fff; padding: 20px 16px;
+    display: flex; flex-direction: column; gap: 6px; position: fixed; top: 0; bottom: 0; left: 0;
+    overflow-y: auto;
+  }
+  .brand { padding: 4px 8px 14px; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 10px; }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.2px; }
+  .brand small { color: #CBD5E1; font-size: 12px; display: block; margin-top: 3px; }
+  .nav-btn {
+    background: transparent; border: 0; color: #E2E8F0; text-align: left;
+    padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;
+    display: flex; align-items: center; gap: 9px; transition: background 0.15s;
+  }
+  .nav-btn:hover { background: rgba(255,255,255,0.10); }
+  .nav-btn.active { background: #FFFFFF; color: var(--navy); font-weight: 700; }
+  .side-stats {
+    margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14);
+    font-size: 12px; color: #CBD5E1; line-height: 1.75;
+  }
+  .api-pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .api-pill.on { background: #166534; color: #DCFCE7; }
+  .api-pill.off { background: #92400E; color: #FEF3C7; }
+
+  /* Main */
+  main { margin-left: 255px; flex: 1; padding: 24px 30px 60px; max-width: 1380px; }
+  .hero {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--steel) 100%);
+    color: #fff; padding: 20px 24px; border-radius: 12px; margin-bottom: 20px;
+    box-shadow: 0 6px 18px rgba(27,54,93,0.14);
+  }
+  .hero h2 { margin: 0; font-size: 21px; }
+  .hero p { margin: 5px 0 0; font-size: 13.5px; color: #E2E8F0; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+    padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(15,23,42,0.04);
+  }
+  .card h3 { margin: 0 0 12px; font-size: 16px; color: var(--navy); }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .metric { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .metric small { color: var(--muted); font-size: 12px; display: block; }
+  .metric b { font-size: 22px; color: var(--navy); display: block; margin-top: 4px; }
+
+  /* Buttons & Inputs */
+  .btn {
+    border: 1px solid #CBD5E1; background: #fff; color: var(--ink); padding: 8px 14px;
+    border-radius: 7px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+  }
+  .btn:hover { background: #F8FAFC; }
+  .btn-primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn-primary:hover { background: var(--steel); }
+  .btn-ok { background: #15803D; color: #fff; border-color: #15803D; }
+  .btn-ok:hover { background: #166534; }
+  .btn-danger { background: #DC2626; color: #fff; border-color: #DC2626; }
+  .btn-danger:hover { background: #B91C1C; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid #CBD5E1; border-radius: 7px;
+    font: inherit; font-size: 13.5px; background: #fff;
+  }
+  textarea { min-height: 82px; resize: vertical; }
+  label { display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+  .field { margin-bottom: 12px; }
+
+  /* Badges */
+  .badge {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  }
+  .b-ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .b-warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .b-bad { background: var(--bad-bg); color: var(--bad-fg); }
+  .b-info { background: var(--info-bg); color: var(--info-fg); }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 6px; border-bottom: 2px solid var(--border); margin-bottom: 18px; flex-wrap: wrap; }
+  .tab-btn {
+    background: transparent; border: 0; padding: 10px 15px; cursor: pointer; font-weight: 600;
+    color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; font-size: 13.5px;
+  }
+  .tab-btn.active { color: var(--navy); border-bottom-color: var(--navy); }
+
+  /* Tables */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: var(--navy); color: #fff; text-align: left; padding: 9px 10px; font-weight: 600; }
+  td { border-bottom: 1px solid var(--border); padding: 8px 10px; vertical-align: middle; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .cell-edit { background: var(--input-bg) !important; border: 1px solid #93C5FD !important; padding: 5px 7px !important; font-size: 12.5px !important; }
+  .num { text-align: right; white-space: nowrap; }
+
+  /* Banners / Alerts */
+  .alert { padding: 12px 15px; border-radius: 9px; margin-bottom: 14px; font-size: 13.5px; border-left: 4px solid; }
+  .alert-ok { background: var(--ok-bg); color: var(--ok-fg); border-color: #16A34A; }
+  .alert-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: #D97706; }
+  .alert-bad { background: var(--bad-bg); color: var(--bad-fg); border-color: #DC2626; }
+  .alert-info { background: var(--info-bg); color: var(--info-fg); border-color: #2563EB; }
+
+  .pre-box {
+    background: #0F172A; color: #E2E8F0; padding: 14px; border-radius: 8px;
+    white-space: pre-wrap; font-family: Consolas, monospace; font-size: 12.5px; max-height: 360px; overflow-y: auto;
+  }
+  .row-flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  details { border: 1px solid var(--border); border-radius: 9px; padding: 10px 14px; margin-bottom: 10px; background: #fff; }
+  summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+
+  /* Overlay Loader & Toast */
+  #loader {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: none;
+    align-items: center; justify-content: center; z-index: 9999;
+  }
+  .loader-box {
+    background: #fff; padding: 26px 32px; border-radius: 14px; max-width: 480px; width: 90%;
+    text-align: center; box-shadow: 0 20px 45px rgba(0,0,0,0.28);
+  }
+  .spinner {
+    width: 38px; height: 38px; border: 4px solid #E2E8F0; border-top-color: var(--navy);
+    border-radius: 50%; margin: 0 auto 14px; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast {
+    position: fixed; bottom: 22px; right: 24px; background: #0F172A; color: #fff;
+    padding: 11px 18px; border-radius: 9px; font-size: 13.5px; display: none; z-index: 10000;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.22);
+  }
+  .hidden { display: none !important; }
+  @media (max-width: 900px) {
+    aside { position: static; width: 100%; height: auto; }
+    main { margin-left: 0; padding: 16px; }
+    .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+<link rel="stylesheet" href="/painel.css">
+</head>
+<body>
+
+<aside>
+  <div class="brand"><img class="brand-sign" src="/marca.svg" width="44" height="44" alt=""><div><h1>Cérebro</h1><small>de Licitações</small></div></div>
+
+  <div id="sideApiPill"></div>
+  <button class="nav-btn active" data-view="dashboard" onclick="go('dashboard')"><span class="nav-symbol" aria-hidden="true">▦</span>Painel de pregões</button>
+  <button class="nav-btn" data-view="new" onclick="go('new')"><span class="nav-symbol" aria-hidden="true">+</span>Novo pregão</button>
+  <button class="nav-btn" data-view="station" onclick="go('station')"><span class="nav-symbol" aria-hidden="true">▤</span>Estação do pregão</button>
+  <button class="nav-btn" data-view="playbook" onclick="go('playbook')"><span class="nav-symbol" aria-hidden="true">≡</span>Regras</button>
+  <button class="nav-btn" data-view="memory" onclick="go('memory')"><span class="nav-symbol" aria-hidden="true">◇</span>Memória e catálogo</button>
+  <button class="nav-btn" data-view="settings" onclick="go('settings')"><span class="nav-symbol" aria-hidden="true"><span class="settings-lines"></span></span>Configurações</button>
+  <div class="side-stats" id="sideStats"></div>
+</aside>
+
+<main id="appMain"></main>
+
+<div id="loader">
+  <div class="loader-box">
+    <div class="spinner"></div>
+    <h3 style="margin:0 0 8px;color:#1B365D">Aguarde um momento</h3>
+    <p id="loaderMsg" style="margin:0;color:#475569;font-size:13.5px">Aguarde um momento.</p>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+const STATE = {
+  view: 'dashboard',
+  tab: 't1',
+  memTab: 'lessons',
+  pregoes: [],
+  rules: [],
+  lessons: [],
+  catalog: [],
+  settings: {},
+  models_status: [],
+  platform: 'Windows',
+  selectedId: null,
+  activePregao: null,
+  learnResult: null,
+  legacyResult: null,
+  dashFilter: 'Todos',
+};
+
+const fmtBRL = (v) => {
+  const n = Number(v || 0);
+  return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function externalLink(value) {
+  try { const url=new URL(value); return ['http:','https:'].includes(url.protocol) ? url.href : ''; }
+  catch { return ''; }
+}
+function badge(text) {
+  const t = String(text || '').toLowerCase();
+  let cls = 'b-info';
+  if (t === 'não atende') cls = 'b-bad';
+  else if (t === 'inconclusivo') cls = 'b-warn';
+  else if (/(aprov|pronta|ganho|100%|viavel|ok|homolog)/.test(t) || t === 'atende' || t === 'superior') cls = 'b-ok';
+  else if (/(aguard|aten|revis|análise|analise|alerta|média|media)/.test(t)) cls = 'b-warn';
+  else if (/(descart|bloq|perd|evitar|alta|impug)/.test(t)) cls = 'b-bad';
+  return `<span class="badge ${cls}">${esc(text)}</span>`;
+}
+
+function toast(msg, ms = 3200) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, ms);
+}
+
+function showLoader(msg) {
+  document.getElementById('loaderMsg').textContent = msg || 'Processando...';
+  document.getElementById('loader').style.display = 'flex';
+}
+function hideLoader() {
+  document.getElementById('loader').style.display = 'none';
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`);
+  return data;
+}
+
+async function pollJob(jobId) {
+  while (true) {
+    await new Promise(r => setTimeout(r, 1200));
+    const job = await api(`/api/jobs/${jobId}`);
+    if (job.message) document.getElementById('loaderMsg').textContent = job.message;
+    if (job.status === 'done') {
+      if (job.model_used) window._lastJobModel = job.model_used;
+      return job.result;
+    }
+    if (job.status === 'error') throw new Error(job.error || 'Erro na execução do agente.');
+  }
+}
+
+function fileToB64(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve({ name: file.name, data_b64: fr.result });
+    fr.onerror = reject;
+    fr.readAsDataURL(file);
+  });
+}
+
+async function copyText(txt, label = 'Copiado!') {
+  try {
+    await navigator.clipboard.writeText(txt);
+    toast(label);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    toast(label);
+  }
+}
+
+async function refreshState() {
+  const data = await api('/api/state');
+  STATE.pregoes = data.pregoes || [];
+  STATE.rules = data.rules || [];
+  STATE.lessons = data.lessons || [];
+  STATE.catalog = data.catalog || [];
+  STATE.settings = data.settings || {};
+  STATE.models_status = data.models_status || [];
+  STATE.platform = data.platform || 'Windows';
+  if (!STATE.selectedId && STATE.pregoes.length) STATE.selectedId = STATE.pregoes[0].id;
+  updateSidebar();
+}
+
+async function loadPregao(id) {
+  STATE.selectedId = id;
+  STATE.activePregao = await api(`/api/pregoes/${id}`);
+  STATE.learnResult = null;
+}
+
+function updateSidebar(){
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view===STATE.view));
+  document.getElementById('sideApiPill').innerHTML = `<button class="api-pill" onclick="go('settings')">${STATE.settings.has_gemini_key?'Gemini configurado':'Configurar Gemini'}</button>`;
+  document.getElementById('sideStats').innerHTML = `Central de análise <b>· v8</b>`;
+}
+
+async function go(view, pregaoId = null) {
+  STATE.view = view;
+  if (pregaoId) {
+    await loadPregao(pregaoId);
+  } else if (view === 'station' && STATE.selectedId && (!STATE.activePregao || STATE.activePregao.id !== STATE.selectedId)) {
+    await loadPregao(STATE.selectedId);
+  }
+  updateSidebar();
+  render();
+}
+
+function render() {
+  const el = document.getElementById('appMain');
+  if (STATE.view === 'dashboard') el.innerHTML = viewDashboard();
+  else if (STATE.view === 'new') el.innerHTML = viewNewPregao();
+  else if (STATE.view === 'station') el.innerHTML = viewStation();
+  else if (STATE.view === 'playbook') el.innerHTML = viewPlaybook();
+  else if (STATE.view === 'memory') el.innerHTML = viewMemory();
+  else if (STATE.view === 'settings') el.innerHTML = viewSettings();
+}
+
+// ============================================================================
+// VIEW 1: PAINEL DE PREGÕES
+// ============================================================================
+function viewDashboard() {
+  const list = STATE.pregoes;
+  const metrics = [
+    ['Pregões cadastrados', list.length, '#2864ad'],
+    ['Aguardando decisão', list.filter(p => p.boss_decision === 'Pendente' && p.status !== 'Novo').length, '#bf8536'],
+    ['Aprovados', list.filter(p => p.boss_decision === 'Aprovado').length, '#47806e'],
+    ['Descartados', list.filter(p => p.boss_decision === 'Descartado').length, '#ae6b62']
+  ];
+  return `<header class="hero dash-hero"><div><h2>Painel de pregões</h2>
+    <p>Acompanhe seus editais, as decisões pendentes e a preparação de cada proposta.</p>
+    <button class="btn" onclick="go('new')">Novo pregão</button></div>
+    <div class="paper-art" aria-hidden="true"><i class="sheet"></i><i class="sheet"></i></div></header>
+    <div class="grid-4 signals">${metrics.map(([name,count,color])=>`<div class="metric" style="--dot:${color}"><small>${name}</small><b>${count}</b></div>`).join('')}</div>
+    ${!STATE.settings.has_gemini_key ? `<section class="onboarding"><div><strong>Ative a leitura dos editais</strong><p>Conecte sua chave do Gemini para usar a triagem e a pesquisa de equipamentos.</p></div><button class="btn" onclick="go('settings')">Configurar Gemini</button></section>`:''}
+    <section class="workspace"><header class="workspace-head"><h3>Meus pregões</h3><div class="row-flex">
+    <input type="text" aria-label="Buscar pregão" placeholder="Buscar por nome ou órgão" value="${esc(STATE.dashQuery || '')}" oninput="STATE.dashQuery=this.value;updateProcessList()">
+    <select aria-label="Filtrar por decisão" onchange="STATE.dashFilter=this.value;updateProcessList()">
+    ${[['Todos','Todas as decisões'],['Pendente','Pendente'],['Aprovado','Aprovado'],['Descartado','Descartado']].map(([v,label])=>`<option value="${v}" ${v===STATE.dashFilter?'selected':''}>${label}</option>`).join('')}</select></div></header>
+    <div id="processList">${processRows()}</div></section>`;
+}
+
+function processRows() {
+  const normalize = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const query = normalize(STATE.dashQuery).trim();
+  const filtered = STATE.pregoes.filter(p => (STATE.dashFilter==='Todos' || p.boss_decision===STATE.dashFilter) && [p.titulo,p.orgao,p.numero_pregao,p.pregoeiro].some(v=>normalize(v).includes(query)));
+  if (!filtered.length) {
+    if (!STATE.pregoes.length) return `<div class="empty"><h4>Cadastre seu primeiro pregão</h4><p>Adicione o edital para começar a organizar os documentos e a cotação.</p><button class="btn" onclick="go('new')">Anexar edital</button></div>`;
+    return `<div class="empty"><h4>Nenhum pregão encontrado</h4><p>Experimente outro nome ou ajuste o filtro de decisão.</p><button class="btn" onclick="STATE.dashQuery='';STATE.dashFilter='Todos';render()">Limpar filtros</button></div>`;
+  }
+  return filtered.map(p=>`<article class="process"><div><strong>${esc(p.titulo)}</strong><small>${esc([p.orgao,p.valor_estimado,p.pregoeiro].filter(Boolean).join(' · ') || 'Órgão a identificar')}</small></div>
+    <div class="proc-status">${badge(p.status)}<small>Decisão · ${esc(p.boss_decision)}</small></div>
+    <div class="proc-date"><small>Abertura</small>${esc(p.data_abertura || 'A confirmar')}${p.prazo_impugnacao?`<small>Impugnação · ${esc(p.prazo_impugnacao)}</small>`:''}</div>
+    <button class="btn btn-sm" aria-label="Abrir pregão ${esc(p.titulo)}" onclick="go('station',${p.id})">Abrir →</button></article>`).join('');
+}
+
+function updateProcessList(){document.getElementById('processList').innerHTML=processRows();}
+
+// ============================================================================
+// VIEW 2: NOVO PREGÃO
+// ============================================================================
+function viewNewPregao() {
+  const pat = STATE.settings.auto_title_pattern || 'pregao_orgao_pregoeiro';
+  return `
+    <div class="hero">
+      <h2>Novo pregão</h2>
+      <p>Anexe o edital e os documentos que serão usados na triagem.</p>
+    </div>
+    <div class="card new-form">
+      <div class="field">
+        <label for="npFiles">Edital e anexos</label>
+        <input type="file" id="npFiles" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.zip" class="upload" aria-describedby="fileTypes">
+        <small class="field-hint" id="fileTypes">PDF, DOCX, XLSX, TXT, CSV ou ZIP</small>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="npTitulo">Nome do pregão (opcional)</label>
+          <input type="text" id="npTitulo" placeholder="Em branco para usar o nome automático">
+        </div>
+        <div class="field">
+          <label for="npAutoPat">Formato do nome automático</label>
+          <select id="npAutoPat">
+            <option value="pregao_orgao_pregoeiro" ${pat==='pregao_orgao_pregoeiro'?'selected':''}>Pregão + Órgão + Pregoeiro (se constar)</option>
+            <option value="pregoeiro_pregao" ${pat==='pregoeiro_pregao'?'selected':''}>Pregoeiro + Pregão + Órgão</option>
+            <option value="pregao_orgao" ${pat==='pregao_orgao'?'selected':''}>Apenas Pregão + Órgão</option>
+          </select>
+        </div>
+      </div>
+      <div class="field form-footer">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" id="npRunNow" ${STATE.settings.has_gemini_key ? "checked" : "disabled"} style="width:auto"> Fazer triagem ao salvar ${STATE.settings.has_gemini_key ? "" : "(configure o Gemini para ativar)"}
+        </label>
+      </div>
+      <button class="btn btn-primary" onclick="submitNewPregao()">Salvar pregão</button>
+    </div>
+  `;
+}
+
+async function submitNewPregao(){
+  const files = Array.from(document.getElementById('npFiles').files);
+  if (!files.length) return toast('Selecione pelo menos um arquivo para continuar.');
+  const titulo=document.getElementById('npTitulo').value.trim();
+  const pattern=document.getElementById('npAutoPat').value;
+  const runNow=document.getElementById('npRunNow').checked;
+  let created;
+  try {
+    showLoader('Salvando edital e anexos no computador…');
+    const payload=[];
+    for (const file of files) payload.push(await fileToB64(file));
+    created=await api('/api/pregoes',{method:'POST',body:JSON.stringify({titulo,auto_title_pattern:pattern,files:payload})});
+    STATE.selectedId=created.id;
+    STATE.activePregao=created.pregao;
+    STATE.pregoes.unshift(created.pregao);
+    STATE.view='station';
+    STATE.tab='t1';
+    if(runNow){
+      const job=await api(`/api/pregoes/${created.id}/agent1`,{method:'POST',body:'{}'});
+      STATE.activePregao=await pollJob(job.job_id);
+    }
+    await refreshState();
+    toast(runNow?'Edital salvo e triagem concluída.':'Edital salvo.');
+  } catch(err) {
+    alert(created?`Pregão salvo. ${err.message}\nVocê pode continuar pela estação do pregão.`:err.message);
+  } finally {
+    hideLoader();
+    if(created){updateSidebar();render();}
+  }
+}
+
+// ============================================================================
+// VIEW 3: ESTAÇÃO DO PREGÃO (5 ABAS)
+// ============================================================================
+function viewStation() {
+  if (!STATE.pregoes.length) {
+    return `<div class="alert alert-info">Nenhum pregão cadastrado. Vá em <b>Novo pregão</b> para subir seu primeiro edital.</div>`;
+  }
+  const p = STATE.activePregao;
+  if (!p) return '<p>Carregando pregão...</p>';
+
+  const selector = STATE.pregoes.map(item =>
+    `<option value="${item.id}" ${item.id === p.id ? 'selected' : ''}>#${item.id} — ${esc(item.titulo)} (${esc(item.boss_decision)})</option>`
+  ).join('');
+
+  let tabBody = '';
+  if (STATE.tab === 't1') tabBody = renderTab1Triagem(p);
+  else if (STATE.tab === 't2') tabBody = renderTab2Auditoria(p);
+  else if (STATE.tab === 't3') tabBody = renderTab3Kit(p);
+  else if (STATE.tab === 't4') tabBody = renderTab4Excel(p);
+  else if (STATE.tab === 't5') tabBody = renderTab5Learning(p);
+
+  return `
+    <div class="card" style="padding:14px 18px">
+      <div class="row-between">
+        <div style="flex:1;min-width:min(100%,260px)">
+          <label for="stationSelect">Pregão ativo</label>
+          <select id="stationSelect" onchange="onSwitchPregao(this.value)">${selector}</select>
+        </div>
+        <div class="row-flex" style="margin-top:16px">
+          ${badge(p.status)}
+          <span>Decisão · ${badge(p.boss_decision)}</span>
+          <span>Desfecho: ${badge(p.outcome)}</span>
+          <button class="btn btn-sm" title="Renomear automaticamente lendo o edital" onclick="autoRenamePregao(${p.id})">Nome Auto</button>
+          <button class="btn btn-sm" title="Editar nome manualmente" onclick="manualRenamePregao(${p.id})">Renomear</button>
+          <button class="btn btn-danger btn-sm" onclick="onDeletePregao(${p.id})">Excluir</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn ${STATE.tab==='t1'?'active':''}" onclick="STATE.tab='t1';render()">1 · Triagem e decisão</button>
+      <button class="tab-btn ${STATE.tab==='t2'?'active':''}" onclick="STATE.tab='t2';render()">2 · Auditoria</button>
+      <button class="tab-btn ${STATE.tab==='t3'?'active':''}" onclick="STATE.tab='t3';render()">3 · Kit e especificação</button>
+      <button class="tab-btn ${STATE.tab==='t4'?'active':''}" onclick="STATE.tab='t4';render()">4 · Planilha de preços</button>
+      <button class="tab-btn ${STATE.tab==='t5'?'active':''}" onclick="STATE.tab='t5';render()">5 · Fechamento</button>
+    </div>
+    ${tabBody}
+  `;
+}
+
+async function onSwitchPregao(id) {
+  showLoader('Carregando pregão...');
+  await loadPregao(Number(id));
+  hideLoader();
+  render();
+}
+
+async function autoRenamePregao(id) {
+  try {
+    const res = await api(`/api/pregoes/${id}/rename`, { method: 'POST', body: JSON.stringify({ auto: true }) });
+    STATE.activePregao = res.pregao;
+    await refreshState();
+    render();
+    toast('Nome atualizado automaticamente: ' + res.titulo, 4000);
+  } catch (err) {
+    toast('' + err.message, 4000);
+  }
+}
+
+async function manualRenamePregao(id) {
+  const cur = STATE.activePregao ? STATE.activePregao.titulo : '';
+  const novo = prompt('Digite o novo nome para este pregão:', cur);
+  if (!novo || !novo.trim()) return;
+  const res = await api(`/api/pregoes/${id}/rename`, { method: 'POST', body: JSON.stringify({ titulo: novo.trim() }) });
+  STATE.activePregao = res.pregao;
+  await refreshState();
+  render();
+  toast('Nome atualizado!');
+}
+
+async function onDeletePregao(id) {
+  if (!confirm('Deseja realmente excluir este pregão do painel?')) return;
+  await api(`/api/pregoes/${id}/delete`, { method: 'POST', body: '{}' });
+  STATE.selectedId = null;
+  STATE.activePregao = null;
+  await refreshState();
+  go('dashboard');
+  toast('Pregão excluído.');
+}
+
+// ---- ABA 1: TRIAGEM & APROVAÇÃO ----
+function renderTab1Triagem(p) {
+  const tr = p.triagem;
+  const run = `<button class="btn ${tr ? '' : 'btn-primary'}" onclick="runAgent(${p.id}, 'agent1', 'Analisando o edital e os anexos…')">${tr ? 'Atualizar triagem' : 'Analisar edital'}</button>`;
+  if (!tr) {
+    return `<section class="card"><h3>Triagem do edital</h3><p>Analise os anexos para consultar o resumo, os prazos e as regras deste pregão.</p>${run}</section>`;
+  }
+
+  const id = tr.identificacao || {};
+  const rules = (tr.avaliacao_regras || []).filter(r => r && typeof r === 'object');
+  const verdict = String(tr.veredito_regras || '').toUpperCase();
+  const statuses = rules.map(r => String(r.status || '').toUpperCase());
+  let verdictLabel = 'Regras a revisar';
+  let verdictClass = 'b-info';
+  if (verdict === 'BLOQUEIO' || statuses.includes('BLOQUEIO')) {
+    verdictLabel = 'Bloqueio identificado'; verdictClass = 'b-bad';
+  } else if (verdict === 'ATENCAO' || statuses.includes('ALERTA')) {
+    verdictLabel = 'Pontos de atenção'; verdictClass = 'b-warn';
+  } else if (verdict === 'VIAVEL') {
+    verdictLabel = 'Viável segundo a triagem'; verdictClass = 'b-ok';
+  }
+
+  const facts = entries => entries.map(([label, value]) =>
+    `<div><dt>${esc(label)}</dt><dd>${esc(value === '' || value == null ? 'Não informado' : value)}</dd></div>`
+  ).join('');
+  const details = (title, entries) =>
+    `<details class="brief-section"><summary>${title}</summary><dl class="brief-data">${facts(entries)}</dl></details>`;
+  const mon = tr.bloco_monitoramento || {};
+  const items = (tr.tabela_itens_resumo || []).map(it => `<tr><td>${esc(it.item)}</td><td class="num">${esc(it.quantidade)}</td><td>${esc(it.unidade)}</td></tr>`).join('');
+  const locations = (tr.locais_detalhados || []).map(it => `<tr><td>${esc(it.lote_ou_unidade)}</td><td>${esc(it.endereco)}</td></tr>`).join('');
+
+  return `<section class="brief" aria-labelledby="brief-heading">
+    <header class="brief-header">
+      <div><p class="brief-kicker">Resumo do pregão</p>
+        <h2 id="brief-heading">${esc(id.numero_pregao || p.titulo || 'Pregão')}</h2>
+        ${id.orgao || p.orgao ? `<p class="brief-agency">${esc(id.orgao || p.orgao)}</p>` : ''}
+      </div>
+      <button class="btn brief-copy" onclick="copyText(STATE.activePregao.whatsapp_summary, 'Resumo copiado.')">Copiar resumo</button>
+    </header>
+    <div class="brief-body">
+      <dl class="brief-facts">${facts([
+        ['Valor de referência', tr.valor_referencia ?? p.valor_estimado],
+        ['Abertura', id.data_abertura || p.data_abertura],
+        ['Prazo de impugnação', id.prazo_impugnacao || p.prazo_impugnacao]
+      ])}</dl>
+      <section class="brief-object"><h3>Objeto</h3><p>${esc(tr.objeto || 'Não informado no edital.')}</p></section>
+      <div class="brief-rules"><div class="row-between"><h3>Regras</h3><span class="badge ${verdictClass}">${verdictLabel}</span></div>
+        ${rules.length ? `<details class="rule-check" ${verdictClass === 'b-bad' || verdictClass === 'b-warn' ? 'open' : ''}><summary>Ver avaliação (${rules.length})</summary><ul>${rules.map(r =>
+          `<li>${badge(r.status || 'Não informado')} <b>${esc(r.regra)}</b><p>${esc(r.evidencia || '')}</p></li>`).join('')}</ul></details>` : ''}
+      </div>
+      ${details('Dados do processo', [
+        ['Pregoeiro ou responsável', id.pregoeiro || p.pregoeiro], ['Modo de disputa', tr.modo_disputa],
+        ['Critério de julgamento', tr.criterio_julgamento], ['Modalidade de contratação', tr.locacao_ou_aquisicao],
+        ['Vigência', tr.vigencia_contrato], ['Prorrogação', tr.preve_prorrogacao],
+        ['Prazo de entrega ou instalação', tr.prazo_entrega], ['Local de entrega ou instalação', tr.local_entrega_resumo]
+      ])}
+      ${details('Habilitação e requisitos técnicos', [
+        ['Qualificação técnica e atestados', tr.qualificacao_tecnica], ['CREA ou conselho', tr.exige_crea_conselho],
+        ['Vistoria obrigatória', tr.vistoria_obrigatoria], ['Documentação específica', tr.documentacao_especifica_pf],
+        ['Amostra ou prova de conceito', tr.amostra_ou_poc], ['Garantia', tr.garantia_resumo],
+        ['Carta de garantia do fabricante', tr.carta_garantia_fabricante], ['Vigilante armado ou apoio tático', tr.vigilante_armado_apoio_tatico],
+        ['Sistema legado', tr.sistema_legado], ['Software solicitado', tr.software_solicitado], ['Descritivos no edital', tr.localizacao_descritivos]
+      ])}
+      ${tr.eh_monitoramento_eletronico ? details('Monitoramento eletrônico', [
+        ['Ronda ou pronta resposta', mon.ronda_pronta_resposta], ['Responsabilidade pela internet', mon.responsabilidade_internet],
+        ['Sede local', mon.exige_sede_local], ['Licença ambiental', mon.licenca_ambiental]
+      ]) : ''}
+      <details class="brief-section"><summary>Itens e locais</summary>
+        <h4>Itens e materiais</h4>
+        ${items ? `<div class="tbl-wrap"><table><tr><th>Item</th><th>Quantidade</th><th>Unidade</th></tr>${items}</table></div>` : '<p>Sem itens detalhados.</p>'}
+        <h4>Locais</h4>
+        ${locations ? `<div class="tbl-wrap"><table><tr><th>Lote ou unidade</th><th>Endereço</th></tr>${locations}</table></div>` : '<p>Sem locais detalhados.</p>'}
+      </details>
+    </div>
+  </section>
+  <section class="card"><div class="row-between"><h3>Decisão sobre o pregão</h3>${run}</div>
+    <label for="decisionNote">Observação (opcional)</label>
+    <input type="text" id="decisionNote" value="${esc(p.boss_notes || '')}" placeholder="Registre o motivo da decisão">
+    <div class="row-flex decision-actions">
+      <button class="btn btn-primary" onclick="saveDecision(${p.id}, 'Aprovado')">Aprovar pregão</button>
+      <button class="btn" onclick="saveDecision(${p.id}, 'Descartado')">Descartar pregão</button>
+    </div>
+  </section>`;
+}
+
+
+async function saveDecision(pid, decision) {
+  const notes = document.getElementById('decisionNote').value;
+  showLoader('Salvando decisão…');
+  try {
+    const res = await api(`/api/pregoes/${pid}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ boss_decision: decision, boss_notes: notes }),
+    });
+    STATE.activePregao = res.pregao;
+    STATE.pregoes = STATE.pregoes.map(p => p.id === pid ? res.pregao : p);
+    const aprovado = decision === 'Aprovado';
+    STATE.tab = aprovado ? 't2' : 't1';
+    await go(aprovado ? 'station' : 'new');
+    if (aprovado) document.querySelector('.tab-btn.active')?.focus();
+    else window.scrollTo(0, 0);
+    toast(aprovado ? 'Pregão aprovado. Auditoria aberta.' : 'Pregão descartado e salvo no histórico.');
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    hideLoader();
+  }
+}
+
+// ---- ABA 2: AUDITORIA & IMPUGNAÇÕES ----
+function renderTab2Auditoria(p) {
+  const aud = p.auditoria;
+  let html = `
+    <div style="margin-bottom:14px">
+      <button class="btn btn-primary" onclick="runAgent(${p.id}, 'agent2', 'Agente 2 cruzando Edital × TR × Anexos atrás de inconsistências...')">
+        ${aud ? 'Atualizar auditoria' : 'Iniciar auditoria'}
+      </button>
+    </div>
+  `;
+  if (!aud) {
+    return `<div class="card"><h3>Auditoria do edital</h3><p>Compare o edital, o termo de referência e os anexos para identificar divergências e preparar os pedidos de esclarecimento.</p>${html}</div>`;
+  }
+  const achados = aud.achados || [];
+  html += `<div class="alert alert-info">${esc(aud.resumo_auditoria || 'Auditoria concluída.')}</div>`;
+  if (!achados.length) return html + `<div class="alert alert-ok">Nenhuma inconsistência grave detectada.</div>`;
+
+  html += `
+    <div class="card">
+      <h3>Inconsistências Encontradas (${achados.length})</h3>
+      <div class="tbl-wrap"><table>
+        <tr><th>Tipo</th><th>Gravidade</th><th>Categoria</th><th>Referência</th><th>Problema</th></tr>
+        ${achados.map(a => `
+          <tr>
+            <td>${badge(a.tipo)}</td><td>${badge(a.gravidade)}</td><td>${esc(a.categoria)}</td>
+            <td><b>${esc(a.referencia)}</b></td><td>${esc(a.problema)}</td>
+          </tr>
+        `).join('')}
+      </table></div>
+    </div>
+    <h3 style="color:#1B365D;margin:16px 0 10px">Minutas Prontas para Protocolo</h3>
+  `;
+  achados.forEach((a, i) => {
+    html += `
+      <details>
+        <summary>[${esc(a.tipo)} • ${esc(a.gravidade)}] ${esc(a.referencia)} — ${esc(a.problema)}</summary>
+        <div style="margin-top:10px;font-size:13.5px">
+          <p><b>Impacto prático:</b> ${esc(a.impacto_pratico)}</p>
+          <p><b>Fundamentação:</b> ${esc(a.fundamentacao)}</p>
+          <div class="row-between" style="margin:8px 0 6px">
+            <b>Texto pronto para enviar ao órgão:</b>
+            <button class="btn btn-primary btn-sm" onclick="copyText(STATE.activePregao.auditoria.achados[${i}].minuta_pronta, 'Minuta copiada!')">Copiar Minuta</button>
+          </div>
+          <div class="pre-box">${esc(a.minuta_pronta)}</div>
+        </div>
+      </details>
+    `;
+  });
+  return html;
+}
+
+// ---- ABA 3: KIT 100% & ESPECIFICAÇÃO ----
+function fonteEdital(dado) {
+  return [dado?.fonte, dado?.trecho].filter(Boolean).map(esc).join(' — ');
+}
+
+function referenciasDoItem(it) {
+  const refs = it.referencias_edital || [];
+  const regra = it.fora_de_linha || {};
+  const refsHtml = refs.map(ref => {
+    const nome = [ref.marca, ref.modelo].filter(Boolean).map(esc).join(' ');
+    return `<p><b>${nome}</b><small>${fonteEdital(ref)}</small></p>
+      <p>O edital declara que esta referência atende? <b>${esc(ref.confirmacao?.resposta || 'Não esclarecido')}</b>
+      <small>${fonteEdital(ref.confirmacao)}</small></p>`;
+  }).join('');
+  const fonteLinha = externalLink(it.fonte_linha);
+  return `<section class="referencia-tecnica"><strong>Referências do edital</strong>
+    ${refsHtml || '<p>Nenhuma marca ou modelo de referência identificado.</p>'}
+    <p>O edital aceita equipamento fora de linha? <b>${esc(regra.resposta || 'Não esclarecido')}</b><small>${fonteEdital(regra)}</small></p>
+    <p>Situação do modelo proposto: <b>${esc(it.situacao_linha || 'Não verificada')}</b>
+    ${fonteLinha ? ` · <a href="${esc(fonteLinha)}" target="_blank" rel="noopener">Fonte do fabricante</a>` : ''}
+    <small>${esc(it.evidencia_linha || '')}</small></p></section>`;
+}
+
+function resumoMatriz(rows) {
+  if (!rows.length) return '<span class="badge b-warn">Sem comparação técnica</span>';
+  const atendidos = rows.filter(m => ['Atende', 'Superior'].includes(m.status)).length;
+  const falhas = rows.filter(m => m.status === 'Não atende').length;
+  return `<span class="badge b-ok">Atendidos: ${atendidos}</span>
+    <span class="badge b-warn">Inconclusivos: ${rows.length - atendidos - falhas}</span>
+    <span class="badge b-bad">Não atendidos: ${falhas}</span>`;
+}
+
+function renderTab3Kit(p) {
+  const items = p.spec || [];
+  const kit = p.kit || {};
+  const pendentes = items.filter(it => it.precisa_busca_mercado !== false &&
+    (it.pesquisa_pausada || it.pesquisa_local || it.erro_busca || !String(it.marca || '').trim() || !String(it.modelo || '').trim()));
+  const pausas = pendentes.map(it => it.pesquisa_pausada).filter(Boolean);
+  const pausa = p._agent4_stats?.pausa || pausas[0];
+  const limiteAntigo = pendentes.some(it => /\b429\b/.test(it.erro_busca || ''));
+  const espera = Math.max(0, Math.ceil(Number(pausa?.retomar_apos || 0) - Date.now() / 1000));
+  const aviso = pausa || limiteAntigo ? `<div class="alert alert-warn" role="status"><b>Pesquisa pausada.</b>
+    ${esc(pausa?.motivo || 'O Gemini informou um limite de solicitações (429).')}
+    ${espera ? `Aguarde até ${esc(new Date(pausa.retomar_apos * 1000).toLocaleTimeString('pt-BR'))} antes de continuar.` : ''}
+    O kit está salvo. ${pendentes.length} de ${items.length} itens aguardam pesquisa ou revisão.</div>` : '';
+
+  let html = aviso + `
+    <div class="row-flex" style="margin-bottom:14px">
+      ${pendentes.length ? `<button class="btn btn-primary" onclick="runAgent4(${p.id}, true)">Continuar pesquisa dos pendentes</button>` : ''}
+      <button class="btn ${pendentes.length ? '' : 'btn-primary'}" onclick="runFullKit(${p.id})">
+        Montar kit e pesquisar modelos
+      </button>
+      <button class="btn" onclick="runAgent(${p.id}, 'agent3', 'Mapeando todos os equipamentos do edital e complementares...')">
+        Só Mapear Itens
+      </button>
+      ${items.length ? `<button class="btn" onclick="runAgent4(${p.id})">Re-especificar Kit Inteiro (Âncoras → Compatíveis)</button>` : ''}
+    </div>
+  `;
+  if (!items.length) {
+    return html + `<div class="card empty"><h4>Monte o kit deste pregão</h4><p>Inclua o primeiro equipamento manualmente ou use o mapeamento do edital.</p><button class="btn" onclick="addKitRow()">＋ Adicionar item</button></div>${Array.isArray(p.spec) ? `<button class="btn btn-sm" onclick="saveKitItems(${p.id})">Salvar alterações</button>` : ''}`;
+  }
+
+  const errs = items.filter(it => it.erro_busca && !/\b429\b/.test(it.erro_busca));
+  if (errs.length) {
+    html += `<div class="alert alert-bad"><b>${errs.length} item(ns) tiveram erro na busca automática:</b><br>${errs.slice(0,3).map(e => `• <b>${esc(e.codigo)}</b>: ${esc(e.erro_busca)}`).join('<br>')}</div>`;
+  }
+  if (kit.observacoes_arquitetura) {
+    html += `<div class="alert alert-info"><b>Arquitetura da Solução:</b> ${esc(kit.observacoes_arquitetura)}</div>`;
+  }
+
+  let subDir = 0, subInd = 0;
+  const rowsHtml = items.map((it, idx) => {
+    const qtd = Number(it.quantidade || 0);
+    const pu = Number(it.preco_unitario || 0);
+    const tot = Number((qtd * pu).toLocaleString('en-US', {useGrouping:false, maximumFractionDigits:2}));
+    if (String(it.tipo || 'Direto').toLowerCase().startsWith('dir')) subDir += tot;
+    else subInd += tot;
+
+    const statusOpts = [...new Set(['Pendente Cotação', 'Revisão Manual', 'Cotado', 'Aprovado', it.status_aderencia].filter(Boolean))]
+      .map(s => `<option ${it.status_aderencia===s?'selected':''}>${esc(s)}</option>`).join('');
+
+    return `
+      <tr>
+        <td style="width:66px"><input class="cell-edit" value="${esc(it.codigo || '')}" onchange="editItem(${idx},'codigo',this.value)"></td>
+        <td style="width:92px">
+          <select class="cell-edit" onchange="editItem(${idx},'tipo',this.value)">
+            <option ${it.tipo==='Direto'?'selected':''}>Direto</option>
+            <option ${it.tipo!=='Direto'?'selected':''}>Indireto</option>
+          </select>
+        </td>
+        <td><input class="cell-edit" value="${esc(it.equipamento || '')}" onchange="editItem(${idx},'equipamento',this.value)"></td>
+        <td style="width:120px"><input class="cell-edit" value="${esc(it.marca || '')}" placeholder="Marca" onchange="editItem(${idx},'marca',this.value)"></td>
+        <td style="width:140px"><input class="cell-edit" value="${esc(it.modelo || '')}" placeholder="Modelo" onchange="editItem(${idx},'modelo',this.value)">
+          ${it.indicacao ? `<small style="color:#784111">${esc(it.indicacao)}</small>` : ''}</td>
+        <td style="width:76px"><input type="number" min="0" step="any" class="cell-edit num" value="${qtd}" onchange="editItem(${idx},'quantidade',Number(this.value))"></td>
+        <td style="width:115px"><input type="number" min="0" step="any" class="cell-edit num" value="${it.preco_unitario == null ? '' : pu}" placeholder="0.00" onchange="editItem(${idx},'preco_unitario',this.value===''?null:Number(this.value))"></td>
+        <td class="num"><b>${fmtBRL(tot)}</b></td>
+        <td style="width:140px"><select class="cell-edit" onchange="editItem(${idx},'status_aderencia',this.value)">${statusOpts}</select></td>
+        <td style="width:68px;text-align:center">${externalLink(it.datasheet_url) ? `<a href="${esc(it.datasheet_url)}" target="_blank" title="Abrir site oficial">Ver</a>` : '<span style="color:#94A3B8">-</span>'}</td>
+        <td style="width:42px"><button class="btn btn-sm" title="Remover linha" onclick="removeItem(${idx})">✕</button></td>
+      </tr>
+    `;
+  }).join('');
+
+  html += `
+    <div class="grid-3" style="margin-bottom:14px">
+      <div class="metric"><small>Subtotal Diretos</small><b style="font-size:18px">${fmtBRL(subDir)}</b></div>
+      <div class="metric"><small>Subtotal Indiretos</small><b style="font-size:18px">${fmtBRL(subInd)}</b></div>
+      <div class="metric" style="background:#E6F4EA;border-color:#86EFAC"><small style="color:#166534">Total Geral Estimado</small><b style="font-size:18px;color:#166534">${fmtBRL(subDir + subInd)}</b></div>
+    </div>
+
+    <div class="card">
+      <div class="row-between" style="margin-bottom:10px">
+        <h3 style="margin:0">Equipamentos do kit</h3>
+        <div class="row-flex">
+          <button class="btn btn-sm" onclick="addKitRow()">Adicionar Linha</button>
+          <button class="btn btn-ok btn-sm" onclick="saveKitItems(${p.id})">Salvar Alterações</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <tr><th>Item</th><th>Tipo</th><th>Equipamento</th><th>Marca proposta</th><th>Modelo proposto</th><th>Qtd</th><th>Unit. (R$)</th><th>Total (R$)</th><th>Status</th><th>Link</th><th></th></tr>
+          ${rowsHtml}
+        </table>
+      </div>
+    </div>
+
+    <h3 style="margin:16px 0 10px">Conferência por equipamento</h3>
+  `;
+
+  items.forEach((it, idx) => {
+    const linkHtml = externalLink(it.datasheet_url) ? `<p><b>Link Oficial:</b> <a href="${esc(it.datasheet_url)}" target="_blank">${esc(it.datasheet_url)}</a></p>` : '';
+    const justHtml = it.justificativa_inclusao ? `<p style="color:#475569"><b>Motivo da inclusão:</b> ${esc(it.justificativa_inclusao)}</p>` : '';
+    const obsHtml = it.observacao_tecnica && !/^Erro na busca automática:.*\b429\b/is.test(it.observacao_tecnica)
+      ? `<p><b>Parecer técnico:</b> ${esc(it.observacao_tecnica)}</p>` : '';
+    const revHtml = (it.pontos_revisao && it.pontos_revisao.length)
+      ? `<div class="alert alert-warn"><b>Conferir no datasheet:</b> ${esc(it.pontos_revisao.join(' | '))}</div>` : '';
+    const matriz = it.matriz_requisitos || [];
+    const matRows = matriz.map(m => {
+      const fonte = externalLink(m.fonte);
+      return `<tr><td>${esc(m.requisito)}</td><td>${esc(m.valor_produto || 'Sem dado')}</td>
+        <td>${badge(m.status)}</td><td>${esc(m.evidencia || 'Sem evidência registrada')}
+        ${fonte ? `<small><a href="${esc(fonte)}" target="_blank" rel="noopener">Consultar ficha</a></small>` : ''}</td></tr>`;
+    }).join('');
+
+    const origemTag = it.tem_descritivo_edital
+      ? '<span class="badge b-info">Com descritivo</span>'
+      : '<span class="badge b-info">Sem descritivo detalhado</span>';
+    html += `
+      <details>
+        <summary>[${esc(it.codigo)}] ${esc(it.equipamento)} — <b>${esc(it.marca || 'Sem marca')} ${esc(it.modelo || '')}</b> &nbsp; ${origemTag} &nbsp; ${badge(it.status_aderencia || 'Pendente')}
+          <span class="resumo-matriz">${resumoMatriz(matriz)}</span></summary>
+        <div style="margin-top:10px;font-size:13px">
+          ${it.origem_escolha ? `<p><b>Origem da indicação:</b> ${esc(it.origem_escolha)}</p>` : ''}
+          ${it.erro_busca && !/429/.test(it.erro_busca) ? `<div class="alert alert-warn">${esc(it.erro_busca)}</div>` : ''}
+          ${referenciasDoItem(it)}${justHtml}${linkHtml}${obsHtml}${revHtml}
+          ${matRows ? `<div class="tbl-wrap" style="margin-bottom:10px"><table class="tabela-matriz"><tr><th>Requisito</th><th>Valor do modelo</th><th>Resultado</th><th>Evidência</th></tr>${matRows}</table></div>` : ''}
+          <div class="row-flex" style="margin-top:8px">
+            <input type="text" id="reInp_${idx}" placeholder="Instrução p/ re-pesquisar (ex: buscar opção Intelbras ou Hikvision)" style="flex:1">
+            <button class="btn btn-primary btn-sm" onclick="reSearchItem(${p.id}, ${idx})">Re-pesquisar este Item</button>
+          </div>
+        </div>
+      </details>
+    `;
+  });
+
+  return html;
+}
+
+function editItem(idx, field, val) {
+  const item = STATE.activePregao.spec[idx];
+  if (field === 'marca' || field === 'modelo') item.edicao_manual = true;
+  if (field === 'equipamento' && item[field] !== val) {
+    delete item.opcoes_modelos;
+    delete item.categoria;
+  }
+  if (['marca','modelo','equipamento'].includes(field) && item[field] !== val &&
+      (item.matriz_requisitos?.length || item.datasheet_url || item.situacao_linha || item.pesquisa_pausada || item.indicacao || item.erro_busca || item.status_aderencia === '100% Aderente')) {
+    for (const key of ['matriz_requisitos','pesquisa_com_fontes','datasheet_url','situacao_linha','fonte_linha','evidencia_linha',
+                        'origem_escolha','observacao_tecnica','pontos_revisao','requisitos_atendidos','risco_desclassificacao','erro_busca',
+                        'pesquisa_pausada','candidato_para_revisao','alternativas','pesquisa_local','indicacao']) delete item[key];
+    item.status_aderencia = 'Revisão Manual';
+    item[field] = val;
+    render();
+    return;
+  }
+  item[field] = val;
+  if (field === 'quantidade' || field === 'preco_unitario' || field === 'tipo') render();
+}
+function addKitRow() {
+  const used = new Set((STATE.activePregao.spec || []).map(item => item.codigo));
+  let n = 1;
+  while (used.has(`I-${String(n).padStart(2,'0')}`)) n++;
+  if (!STATE.activePregao.spec) STATE.activePregao.spec = [];
+  STATE.activePregao.spec.push({
+    codigo: `I-${String(n).padStart(2,'0')}`, tipo: 'Indireto', equipamento: 'Novo item complementar',
+    marca: '', modelo: '', quantidade: 1, preco_unitario: null, status_aderencia: 'Pendente Cotação', datasheet_url: ''
+  });
+  render();
+}
+function removeItem(idx) {
+  STATE.activePregao.spec.splice(idx, 1);
+  render();
+}
+async function saveKitItems(pid, avisar = true) {
+  const res = await api(`/api/pregoes/${pid}/save-spec`, {
+    method: 'POST',
+    body: JSON.stringify({ items: STATE.activePregao.spec || [], versao_kit: STATE.activePregao.versao_kit }),
+  });
+  STATE.activePregao = res.pregao;
+  if (avisar) {
+    render();
+    toast('Alterações do kit salvas!');
+  }
+}
+async function runAgent(pid, action, msg) {
+  try {
+    showLoader(msg);
+    const job = await api(`/api/pregoes/${pid}/${action}`, { method: 'POST', body: '{}' });
+    STATE.activePregao = await pollJob(job.job_id);
+    await refreshState();
+    hideLoader();
+    render();
+    toast('Concluído com sucesso!');
+  } catch (err) {
+    hideLoader();
+    alert('Erro: ' + err.message);
+  }
+}
+async function runFullKit(pid) {
+  try {
+    showLoader('Mapeando o edital e pesquisando os modelos…');
+    const job = await api(`/api/pregoes/${pid}/kit-full`, { method: 'POST', body: '{}' });
+    const out = await pollJob(job.job_id);
+    STATE.activePregao = out;
+    await refreshState();
+    hideLoader();
+    render();
+    const st4 = out && out._agent4_stats;
+    if (st4?.pausa) toast('Pesquisa pausada. O kit está salvo.', 5500);
+    else if (st4) resumoPesquisa(st4);
+    else toast('Pesquisa do kit concluída.');
+  } catch (err) {
+    hideLoader();
+    alert('Erro: ' + err.message);
+  }
+}
+
+function resumoPesquisa(stats) {
+  const aviso = stats.errors?.length ? ' Confira as pendências em Conferência por equipamento.' : '';
+  toast(`${stats.ok_count} de ${stats.total} itens com marca e modelo.${aviso}`, 5500);
+}
+
+async function runAgent4(pid, somentePendentes = false) {
+  try {
+    showLoader('Pesquisando os equipamentos do kit…');
+    await saveKitItems(pid, false);
+    const job = await api(`/api/pregoes/${pid}/agent4`, { method: 'POST', body: JSON.stringify({somente_pendentes: somentePendentes}) });
+    const out = await pollJob(job.job_id);
+    STATE.activePregao = out;
+    await refreshState();
+    hideLoader();
+    render();
+    const st4 = out && out._agent4_stats;
+    if (st4?.pausa) toast('Pesquisa pausada. O kit está salvo.', 5500);
+    else if (st4) resumoPesquisa(st4);
+    else toast('Pesquisa e validação técnica concluídas!');
+  } catch (err) {
+    hideLoader();
+    alert('Erro: ' + err.message);
+  }
+}
+async function reSearchItem(pid, idx) {
+  const extra = document.getElementById(`reInp_${idx}`).value.trim();
+  try {
+    showLoader('Re-pesquisando equipamento em sites oficiais...');
+    await saveKitItems(pid, false);
+    const job = await api(`/api/pregoes/${pid}/agent4-item`, {
+      method: 'POST',
+      body: JSON.stringify({ index: idx, extra_instruction: extra }),
+    });
+    STATE.activePregao = await pollJob(job.job_id);
+    hideLoader();
+    render();
+    const item = STATE.activePregao.spec[idx];
+    toast(item?.pesquisa_pausada ? 'Pesquisa pausada. O item está salvo.' : item?.erro_busca || 'Item atualizado!');
+  } catch (err) {
+    hideLoader();
+    alert('Erro: ' + err.message);
+  }
+}
+
+function opcoesDeModelo(it) {
+  if (it.precisa_busca_mercado === false) return [];
+  const atual = it.marca && it.modelo ? [it] : [];
+  return atual.concat((it.opcoes_modelos || []).filter(o => o.marca !== it.marca || o.modelo !== it.modelo));
+}
+
+function escolherModelo(idx, numero) {
+  const p = STATE.activePregao;
+  const it = p.spec[idx];
+  const opcoes = opcoesDeModelo(it);
+  const escolhido = opcoes[numero];
+  if (!escolhido || escolhido === it) return;
+  if (it.preco_unitario != null && !confirm('A troca de modelo limpa o preço da cotação anterior. Continuar?')) {
+    render();
+    return;
+  }
+  const lista = opcoes.map(o => ({marca:o.marca, modelo:o.modelo, datasheet_url:o.datasheet_url,
+    origem_escolha:o.origem_escolha, nota:o.nota || o.observacao_tecnica}));
+  for (const campo of ['erro_busca','pesquisa_pausada','candidato_para_revisao','fonte_linha',
+                       'evidencia_linha','risco_desclassificacao','edicao_manual']) delete it[campo];
+  Object.assign(it, {marca:escolhido.marca, modelo:escolhido.modelo, datasheet_url:escolhido.datasheet_url || '',
+    preco_unitario:null, origem_escolha:escolhido.origem_escolha || 'Escolha manual',
+    observacao_tecnica:escolhido.nota || 'Conferir a ficha do modelo escolhido.',
+    pesquisa_com_fontes:false, pesquisa_local:true, status_aderencia:'Revisão Manual',
+    situacao_linha:'Inconclusivo', indicacao:'Opção para revisão', opcoes_modelos:lista,
+    pontos_revisao:[], requisitos_atendidos:[], matriz_requisitos:[].concat(it.requisitos_obrigatorios || []).map(
+      requisito => ({requisito, status:'Inconclusivo', evidencia:'Conferir a ficha deste modelo.'}))});
+  p.has_excel = false;
+  render();
+  toast('Modelo selecionado. Salve a escolha ou gere a planilha.');
+}
+
+function tabelaDeModelos(p) {
+  if (!p.spec?.length) return '';
+  const linhas = p.spec.map((it, idx) => {
+    const opcoes = opcoesDeModelo(it);
+    const link = externalLink(it.datasheet_url);
+    const lista = opcoes.map((o, i) => `<option value="${i}">${esc(o.marca)} ${esc(o.modelo)}</option>`).join('');
+    const vazio = !it.marca || !it.modelo;
+    const escolha = opcoes.length > 1 || (opcoes.length && vazio)
+      ? `<select aria-label="Modelo de ${esc(it.codigo)}" onchange="escolherModelo(${idx}, Number(this.value))" style="width:100%;min-width:225px">${vazio ? '<option disabled selected>Escolher modelo</option>' : ''}${lista}</select>`
+      : opcoes.length ? `<b>${esc(opcoes[0].marca)} ${esc(opcoes[0].modelo)}</b>`
+      : it.precisa_busca_mercado === false ? 'Serviço' : 'A pesquisar';
+    return `<tr><td><b>${esc(it.codigo)}</b><br>${esc(it.equipamento)}</td>
+      <td>${escolha}${link ? `<div><a href="${esc(link)}" target="_blank" rel="noopener">Ficha do fabricante</a></div>` : ''}</td>
+      <td>${badge(it.status_aderencia || 'Pendente')}<div style="margin-top:5px">${esc(it.observacao_tecnica || it.indicacao || '')}</div></td></tr>`;
+  }).join('');
+  return `<h3>Opções de marca e modelo</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Modelo escolhido</th><th>Conferência técnica</th></tr></thead>
+    <tbody>${linhas}</tbody></table></div>
+    <button class="btn" style="margin-top:12px" onclick="saveKitItems(${p.id}).catch(e=>alert(e.message))">Salvar escolhas</button>`;
+}
+
+// ---- ABA 4: PLANILHA EXCEL (.xlsx) ----
+function renderTab4Excel(p) {
+  const defM = Number(STATE.settings.default_margin_pct || 0);
+  const items = p.spec || [];
+  const nDir = items.filter(x => String(x.tipo||'Direto').toLowerCase().startsWith('dir')).length;
+  const nInd = items.length - nDir;
+  const nSpec = items.filter(x => (x.marca || '').trim() && (x.modelo || '').trim()).length;
+  const cacheBust = Date.now();
+
+  return `
+    <div class="card">
+      <h3>Gerar planilha de preços (.xlsx)</h3>
+      <p style="color:#475569;font-size:13.5px;margin-top:0">
+        Gera o arquivo Excel completo com fórmulas reais (Quantidade × Preço Unitário, Subtotais Diretos/Indiretos, Total com Margem/BDI, Média Mensal e % do Teto),
+        com as referências do edital e a matriz de aderência por requisito. Lotes e achados de auditoria entram quando disponíveis.
+      </p>
+
+      <div class="grid-3" style="margin:12px 0">
+        <div class="metric"><small>Itens Diretos no Kit</small><b style="font-size:18px">${nDir}</b></div>
+        <div class="metric"><small>Itens Indiretos no Kit</small><b style="font-size:18px">${nInd}</b></div>
+        <div class="metric"><small>Com Marca/Modelo preenchidos</small><b style="font-size:18px">${nSpec} / ${items.length}</b></div>
+      </div>
+
+      ${!items.length ? `<div class="alert alert-warn">O kit ainda está vazio. Use <b>Montar kit e pesquisar modelos</b> para obter a comparação técnica. A exportação também pode usar o resumo da triagem.</div>` : ''}
+
+      <div class="row-flex" style="margin:14px 0">
+        <div style="width:220px">
+          <label>Margem / BDI inicial (%)</label>
+          <input type="number" id="xlsxMargin" min="0" max="200" step="any" value="${defM}">
+        </div>
+        <div style="margin-top:18px">
+          <button class="btn btn-primary" onclick="buildExcel(${p.id})">Gerar e Baixar Planilha Excel (.xlsx)</button>
+        </div>
+      </div>
+      ${p.has_excel ? `
+        <div class="alert alert-ok" style="margin-top:14px">
+          Planilha pronta e salva no seu PC! Se o download não iniciar sozinho, clique no botão abaixo:
+          <div style="margin-top:10px">
+            <a class="btn btn-ok" href="/api/pregoes/${p.id}/excel?t=${cacheBust}" download>Baixar Planilha Pronta (.xlsx)</a>
+          </div>
+        </div>
+      ` : ''}
+      ${tabelaDeModelos(p)}
+    </div>
+  `;
+}
+
+async function buildExcel(pid) {
+  const m = Number(document.getElementById('xlsxMargin').value || 0);
+  try {
+    showLoader('Salvando kit e construindo planilha Excel (.xlsx) compatível com Microsoft Excel...');
+    if (STATE.activePregao && Array.isArray(STATE.activePregao.spec)) {
+      await saveKitItems(pid, false);
+    }
+    const res = await api(`/api/pregoes/${pid}/agent5`, { method: 'POST', body: JSON.stringify({ margin_pct: m }) });
+    STATE.activePregao = res.pregao;
+    await refreshState();
+    hideLoader();
+    render();
+    toast(`Planilha gerada com ${res.items_count} itens! Iniciando download...`, 4500);
+    // Dispara download automático imediatamente
+    const a = document.createElement('a');
+    a.href = `/api/pregoes/${pid}/excel?t=${Date.now()}`;
+    a.download = res.filename || 'Planilha_Licitacao.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (err) {
+    hideLoader();
+    alert('Erro ao gerar planilha: ' + err.message);
+  }
+}
+
+// ---- ABA 5: FECHAMENTO & APRENDIZADO (AGENTE 6) ----
+function renderTab5Learning(p) {
+  const opts = ['Em Andamento', 'Ganho', 'Perdido', 'Desclassificado', 'Não Participou'];
+  const lr = STATE.learnResult;
+
+  let curadoriaHtml = '';
+  if (lr) {
+    const licoes = (lr.licoes_sugeridas || []).map((ls, i) => `
+      <div class="row-between" style="padding:8px 0;border-bottom:1px solid #E2E8F0">
+        <div>${badge(ls.categoria)} <b>${esc(ls.titulo)}</b> — ${esc(ls.descricao)}</div>
+        <button class="btn btn-ok btn-sm" onclick="approveLesson(${p.id}, ${i}, 'learnResult')">Salvar Padrão</button>
+      </div>
+    `).join('');
+    const cats = (lr.catalogo_sugerido || []).map((c, i) => `
+      <div class="row-between" style="padding:8px 0;border-bottom:1px solid #E2E8F0">
+        <div>${badge(c.status)} <b>[${esc(c.categoria)}] ${esc(c.marca)} ${esc(c.modelo)}</b> — Ref: ${fmtBRL(c.preco_referencia)} (${esc(c.motivo)})</div>
+        <button class="btn btn-ok btn-sm" onclick="approveCatalog(${i}, 'learnResult')">Salvar Catálogo</button>
+      </div>
+    `).join('');
+    curadoriaHtml = `
+      <div class="card">
+        <h3>Lições e Equipamentos Detectados (Curadoria)</h3>
+        <div class="alert alert-info">${esc(lr.resumo_mudancas || '')}</div>
+        <h4>Lições Sugeridas</h4>
+        ${licoes || '<p style="color:#64748B">Nenhuma lição sugerida.</p>'}
+        <h4 style="margin-top:16px">Equipamentos Detectados p/ Catálogo</h4>
+        ${cats || '<p style="color:#64748B">Nenhum equipamento novo detectado.</p>'}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="card">
+      <h3>Desfecho do Pregão</h3>
+      <div class="grid-2">
+        <div class="field">
+          <label>Resultado</label>
+          <select id="outSel">${opts.map(o => `<option ${p.outcome===o?'selected':''}>${o}</option>`).join('')}</select>
+        </div>
+        <div class="field">
+          <label>O que deu certo ou errado neste pregão?</label>
+          <input type="text" id="outNotes" value="${esc(p.outcome_notes || '')}" placeholder="Ex.: troca de modelo para reduzir o custo">
+        </div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="saveOutcome(${p.id})">Salvar Desfecho</button>
+    </div>
+
+    <div class="card">
+      <h3>Comparar com a planilha final</h3>
+      <p style="color:#475569;font-size:13.5px;margin-top:0">
+        Envie a planilha final em <b>.xlsx</b> para comparar os itens com a versão gerada e revisar as sugestões.
+      </p>
+      <div class="row-flex">
+        <input type="file" id="bossXlsxInp" accept=".xlsx" style="flex:1">
+        <button class="btn btn-primary" onclick="runAgent6(${p.id})">Rodar Agente 6 (Aprender)</button>
+      </div>
+    </div>
+    ${curadoriaHtml}
+  `;
+}
+
+async function saveOutcome(pid) {
+  const res = await api(`/api/pregoes/${pid}/outcome`, {
+    method: 'POST',
+    body: JSON.stringify({
+      outcome: document.getElementById('outSel').value,
+      outcome_notes: document.getElementById('outNotes').value,
+    }),
+  });
+  STATE.activePregao = res.pregao;
+  await refreshState();
+  render();
+  toast('Desfecho salvo!');
+}
+
+async function runAgent6(pid) {
+  const inp = document.getElementById('bossXlsxInp');
+  if (!inp.files.length) { toast('Selecione a planilha final em .xlsx.'); return; }
+  try {
+    showLoader('Agente 6 comparando planilha da IA com a planilha final...');
+    const fObj = await fileToB64(inp.files[0]);
+    const job = await api(`/api/pregoes/${pid}/agent6`, {
+      method: 'POST',
+      body: JSON.stringify({ filename: fObj.name, data_b64: fObj.data_b64 }),
+    });
+    STATE.learnResult = await pollJob(job.job_id);
+    hideLoader();
+    render();
+    toast('Análise concluída! Aprove os aprendizados desejados.');
+  } catch (err) {
+    hideLoader();
+    alert('Erro: ' + err.message);
+  }
+}
+
+async function approveLesson(pid, idx, sourceKey) {
+  const ls = STATE[sourceKey].licoes_sugeridas[idx];
+  await api('/api/lessons', {
+    method: 'POST',
+    body: JSON.stringify({ categoria: ls.categoria, titulo: ls.titulo, descricao: ls.descricao, origem_pregao_id: pid }),
+  });
+  await refreshState();
+  toast('Lição gravada na memória da empresa!');
+}
+
+async function approveCatalog(idx, sourceKey) {
+  const c = STATE[sourceKey].catalogo_sugerido[idx];
+  await api('/api/catalog', {
+    method: 'POST',
+    body: JSON.stringify(c),
+  });
+  await refreshState();
+  toast('Equipamento salvo no Catálogo!');
+}
+
+// ============================================================================
+// VIEW 4: PLAYBOOK (REGRAS)
+// ============================================================================
+function viewPlaybook() {
+  const listHtml = STATE.rules.map(r => `
+    <div class="card" style="padding:13px 16px">
+      <div class="row-between">
+        <div style="flex:1">
+          <div>${badge(r.severidade)} ${badge(r.fase)} <b>${esc(r.titulo)}</b></div>
+          <div style="font-size:13px;color:#475569;margin-top:4px">${esc(r.descricao)}</div>
+        </div>
+        <div class="row-flex">
+          <button class="btn btn-sm ${r.ativa?'btn-ok':''}" onclick="toggleRule(${r.id}, ${!r.ativa})">${r.ativa ? 'Ativa' : 'Pausada'}</button>
+          <button class="btn btn-sm btn-danger" onclick="delRule(${r.id})">Excluir</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  return `
+    <div class="hero">
+      <h2>Regras</h2>
+      <p>Defina os critérios usados na triagem, na auditoria e na análise técnica.</p>
+    </div>
+    <div class="card">
+      <h3>Nova Regra</h3>
+      <div class="grid-3">
+        <div class="field"><label>Título curto *</label><input type="text" id="rTit" placeholder="Ex: Conferir o prazo de entrega"></div>
+        <div class="field"><label>Onde atua?</label><select id="rFase"><option>Triagem</option><option>Auditoria</option><option>Engenharia</option></select></div>
+        <div class="field"><label>Nível</label><select id="rSev"><option>Bloqueio</option><option>Alerta</option><option>Diretriz</option></select></div>
+      </div>
+      <div class="field"><label>Descrição detalhada *</label><textarea id="rDesc" placeholder="Explique exatamente o que a IA deve checar ou fazer."></textarea></div>
+      <button class="btn btn-primary" onclick="submitRule()">Adicionar Regra</button>
+    </div>
+    ${listHtml}
+  `;
+}
+
+async function submitRule() {
+  const titulo = document.getElementById('rTit').value.trim();
+  const descricao = document.getElementById('rDesc').value.trim();
+  if (!titulo || !descricao) { toast('Preencha título e descrição.'); return; }
+  await api('/api/rules', {
+    method: 'POST',
+    body: JSON.stringify({ titulo, fase: document.getElementById('rFase').value, severidade: document.getElementById('rSev').value, descricao }),
+  });
+  await refreshState();
+  render();
+  toast('Regra adicionada.');
+}
+async function toggleRule(id, ativa) {
+  await api(`/api/rules/${id}/toggle`, { method: 'POST', body: JSON.stringify({ ativa }) });
+  await refreshState(); render();
+}
+async function delRule(id) {
+  await api(`/api/rules/${id}/delete`, { method: 'POST', body: '{}' });
+  await refreshState(); render(); toast('Regra removida.');
+}
+
+// ============================================================================
+// VIEW 5: MEMÓRIA, CATÁLOGO & PLANILHAS ANTIGAS
+// ============================================================================
+function viewMemory() {
+  let body = '';
+  if (STATE.memTab === 'lessons') {
+    const items = STATE.lessons.map(ls => `
+      <div class="card" style="padding:13px 16px">
+        <div class="row-between">
+          <div>${badge(ls.categoria)} <b>${esc(ls.titulo)}</b><div style="font-size:13px;color:#475569;margin-top:4px">${esc(ls.descricao)}</div></div>
+          <div class="row-flex">
+            <button class="btn btn-sm" onclick="toggleLesson(${ls.id}, '${ls.status==='ativa'?'arquivada':'ativa'}')">${ls.status==='ativa'?'Pausar':'Reativar'}</button>
+            <button class="btn btn-sm btn-danger" onclick="delLesson(${ls.id})">Excluir</button>
+          </div>
+        </div>
+      </div>
+    `).join('') || '<div class="alert alert-info">Nenhuma lição registrada ainda.</div>';
+
+    body = `
+      <div class="card">
+        <h3>Registrar Lição Manualmente</h3>
+        <div class="grid-2">
+          <div class="field"><label>Categoria</label><select id="lCat"><option>Engenharia</option><option>Precificação</option><option>Marca/Modelo</option><option>Estrutura</option><option>Triagem</option></select></div>
+          <div class="field"><label>Título *</label><input type="text" id="lTit" placeholder="Ex: Sempre usar HD linha Purple/SkyHawk"></div>
+        </div>
+        <div class="field"><label>O que dá certo ou errado? *</label><textarea id="lDesc"></textarea></div>
+        <button class="btn btn-primary" onclick="submitLesson()">Salvar Lição</button>
+      </div>
+      ${items}
+    `;
+  } else if (STATE.memTab === 'catalog') {
+    const items = STATE.catalog.map(c => `
+      <div class="card" style="padding:13px 16px">
+        <div class="row-between">
+          <div>
+            ${badge(c.status.toUpperCase())} <b>[${esc(c.categoria)}] ${esc(c.marca)} ${esc(c.modelo)}</b> • Ref: ${fmtBRL(c.preco_referencia)}
+            <div style="font-size:12.5px;color:#475569;margin-top:4px">${esc(c.especificacoes_resumo)} ${externalLink(c.datasheet_url) ? `| <a href="${esc(c.datasheet_url)}" target="_blank">Datasheet</a>` : ''}</div>
+          </div>
+          <button class="btn btn-sm btn-danger" onclick="delCat(${c.id})">Excluir</button>
+        </div>
+      </div>
+    `).join('') || '<div class="alert alert-info">Catálogo vazio. Cadastre modelos ou importe planilhas anteriores.</div>';
+
+    body = `
+      <div class="card">
+        <h3>Cadastrar Equipamento no Catálogo</h3>
+        <div class="grid-4">
+          <div class="field"><label>Categoria *</label><input type="text" id="cCat" placeholder="Câmera IP Externa"></div>
+          <div class="field"><label>Marca *</label><input type="text" id="cMarca" placeholder="Intelbras"></div>
+          <div class="field"><label>Modelo *</label><input type="text" id="cMod" placeholder="VIP 3230 B"></div>
+          <div class="field"><label>Status</label><select id="cSt"><option value="homologado">homologado</option><option value="evitar">evitar</option></select></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Link Datasheet Oficial</label><input type="text" id="cUrl"></div>
+          <div class="field"><label>Preço Ref. (R$)</label><input type="number" id="cPreco" min="0" step="1" value="0"></div>
+          <div class="field"><label>Specs / Motivo</label><input type="text" id="cSpecs"></div>
+        </div>
+        <button class="btn btn-primary" onclick="submitCat()">Salvar no Catálogo</button>
+      </div>
+      ${items}
+    `;
+  } else {
+    const leg = STATE.legacyResult;
+    let legHtml = '';
+    if (leg) {
+      legHtml = `
+        <div class="card">
+          <h3>Extraído da Planilha Antiga</h3>
+          <div class="alert alert-info">${esc(leg.resumo_analise || '')}</div>
+          <h4>Lições Detectadas</h4>
+          ${(leg.licoes_sugeridas || []).map((ls, i) => `
+            <div class="row-between" style="padding:7px 0;border-bottom:1px solid #E2E8F0">
+              <div>${badge(ls.categoria)} <b>${esc(ls.titulo)}</b> — ${esc(ls.descricao)}</div>
+              <button class="btn btn-ok btn-sm" onclick="approveLesson(null, ${i}, 'legacyResult')">Salvar Lição</button>
+            </div>
+          `).join('')}
+          <h4 style="margin-top:14px">Equipamentos Detectados</h4>
+          ${(leg.catalogo_sugerido || []).map((c, i) => `
+            <div class="row-between" style="padding:7px 0;border-bottom:1px solid #E2E8F0">
+              <div><b>[${esc(c.categoria)}] ${esc(c.marca)} ${esc(c.modelo)}</b> — ${fmtBRL(c.preco_referencia)}</div>
+              <button class="btn btn-ok btn-sm" onclick="approveCatalog(${i}, 'legacyResult')">Salvar Catálogo</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    body = `
+      <div class="card">
+        <h3>Importar planilha anterior</h3>
+        <p style="color:#475569;font-size:13.5px;margin-top:0">Importe uma planilha final em <b>.xlsx</b> para revisar os padrões e equipamentos que podem entrar no catálogo.</p>
+        <div class="row-flex">
+          <input type="file" id="legXlsxInp" accept=".xlsx" style="flex:1">
+          <button class="btn btn-primary" onclick="runLegacyLearn()">Analisar Planilha Antiga</button>
+        </div>
+      </div>
+      ${legHtml}
+    `;
+  }
+
+  return `
+    <div class="hero">
+      <h2>Memória Contínua & Catálogo Vivo</h2>
+      <p>Consulte as lições, os equipamentos cadastrados e as planilhas anteriores.</p>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn ${STATE.memTab==='lessons'?'active':''}" onclick="STATE.memTab='lessons';render()">Lições Aprendidas</button>
+      <button class="tab-btn ${STATE.memTab==='catalog'?'active':''}" onclick="STATE.memTab='catalog';render()">Catálogo de Equipamentos</button>
+      <button class="tab-btn ${STATE.memTab==='legacy'?'active':''}" onclick="STATE.memTab='legacy';render()">Importar Planilhas Antigas</button>
+    </div>
+    ${body}
+  `;
+}
+
+async function submitLesson() {
+  const titulo = document.getElementById('lTit').value.trim();
+  const descricao = document.getElementById('lDesc').value.trim();
+  if (!titulo || !descricao) { toast('Preencha título e descrição.'); return; }
+  await api('/api/lessons', { method: 'POST', body: JSON.stringify({ categoria: document.getElementById('lCat').value, titulo, descricao }) });
+  await refreshState(); render(); toast('Lição salva!');
+}
+async function toggleLesson(id, status) {
+  await api(`/api/lessons/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) });
+  await refreshState(); render();
+}
+async function delLesson(id) {
+  await api(`/api/lessons/${id}/delete`, { method: 'POST', body: '{}' });
+  await refreshState(); render(); toast('Lição removida.');
+}
+async function submitCat() {
+  const categoria = document.getElementById('cCat').value.trim();
+  const marca = document.getElementById('cMarca').value.trim();
+  const modelo = document.getElementById('cMod').value.trim();
+  if (!categoria || !marca || !modelo) { toast('Preencha categoria, marca e modelo.'); return; }
+  await api('/api/catalog', {
+    method: 'POST',
+    body: JSON.stringify({
+      categoria, marca, modelo,
+      status: document.getElementById('cSt').value,
+      datasheet_url: document.getElementById('cUrl').value.trim(),
+      preco_referencia: Number(document.getElementById('cPreco').value || 0),
+      especificacoes_resumo: document.getElementById('cSpecs').value.trim(),
+      motivo: document.getElementById('cSpecs').value.trim(),
+    }),
+  });
+  await refreshState(); render(); toast('Equipamento salvo no catálogo!');
+}
+async function delCat(id) {
+  await api(`/api/catalog/${id}/delete`, { method: 'POST', body: '{}' });
+  await refreshState(); render(); toast('Removido do catálogo.');
+}
+async function runLegacyLearn() {
+  const inp = document.getElementById('legXlsxInp');
+  if (!inp.files.length) { toast('Selecione uma planilha .xlsx.'); return; }
+  try {
+    showLoader('Agente 6 identificando padrões e equipamentos...');
+    const fObj = await fileToB64(inp.files[0]);
+    const job = await api('/api/learn-legacy', { method: 'POST', body: JSON.stringify({ filename: fObj.name, data_b64: fObj.data_b64 }) });
+    STATE.legacyResult = await pollJob(job.job_id);
+    hideLoader(); render(); toast('Extração concluída!');
+  } catch (err) {
+    hideLoader(); alert('Erro: ' + err.message);
+  }
+}
+
+// ============================================================================
+// VIEW 6: CONFIGURAÇÕES & MOTOR INTELIGENTE DE MODELOS
+// ============================================================================
+function modelRows() {
+  return STATE.models_status.map((m, idx, list) => {
+    let status = badge('Habilitado');
+    if (!m.enabled) status = badge('Desativado');
+    else if (m.health_state === 'unavailable') status = '<span class="badge b-bad">Indisponível</span>';
+    else if (m.health_state === 'cooldown') status = `<span class="badge b-warn">Em espera · ${esc(m.cooldown_remaining)} s</span>`;
+    return `<tr><td>${idx + 1}</td><td><strong>${esc(m.id)}</strong>${m.reason ? `<small class="model-note">${esc(m.reason)}</small>` : ''}</td><td>${status}</td>
+      <td><div class="model-actions">
+      <button class="btn btn-sm" aria-label="Subir prioridade de ${esc(m.id)}" ${idx === 0 ? 'disabled' : ''} onclick="moveModel(${idx}, -1)">↑</button>
+      <button class="btn btn-sm" aria-label="Descer prioridade de ${esc(m.id)}" ${idx === list.length - 1 ? 'disabled' : ''} onclick="moveModel(${idx}, 1)">↓</button>
+      <button class="btn btn-sm" onclick="toggleModelEnabled(${idx})">${m.enabled ? 'Desativar' : 'Ativar'}</button>
+      <button class="btn btn-sm" onclick="removeModel(${idx})">Remover</button>
+      </div></td></tr>`;
+  }).join('');
+}
+
+function refreshModelRows() {
+  const rows = document.getElementById('cfgModelRows');
+  if (rows) rows.innerHTML = modelRows();
+  const log = document.getElementById('cfgLog');
+  if (log) log.textContent = STATE.settings.last_routing_log || '';
+}
+
+function viewSettings() {
+  const s = STATE.settings;
+  const pat = s.auto_title_pattern || 'pregao_orgao_pregoeiro';
+  return `<header class="page-title"><h2>Configurações</h2></header>
+    <div class="settings-stack">
+      <section class="card connection-card"><h3>Conexão com o Gemini</h3>
+        <div class="field"><label for="cfgKey">Chave da API</label>
+        <input type="password" id="cfgKey" autocomplete="new-password" placeholder="${s.has_gemini_key ? 'Chave salva · digite para substituir' : 'Cole sua chave'}"></div>
+        <div class="row-flex"><button class="btn btn-primary" onclick="saveSettings()">Salvar configurações</button>
+        <button class="btn" onclick="testConn()">Testar conexão</button></div>
+        <div id="connStatus" role="status"></div>
+      </section>
+      <details class="setting-group"><summary>Preferências do pregão</summary><div class="setting-body">
+        <div class="grid-2"><div class="field"><label for="cfgAutoPat">Nome automático</label>
+        <select id="cfgAutoPat">
+          <option value="pregao_orgao_pregoeiro" ${pat==='pregao_orgao_pregoeiro'?'selected':''}>Pregão + órgão + pregoeiro</option>
+          <option value="pregoeiro_pregao" ${pat==='pregoeiro_pregao'?'selected':''}>Pregoeiro + pregão + órgão</option>
+          <option value="pregao_orgao" ${pat==='pregao_orgao'?'selected':''}>Pregão + órgão</option></select></div>
+        <div class="field">
+          <label for="cfgMargin">Acréscimo sobre o custo (%)</label>
+          <input type="number" id="cfgMargin" aria-describedby="cfgMarginHint" min="0" max="200" step="any" value="${esc(s.default_margin_pct || '0')}">
+          <small class="field-hint" id="cfgMarginHint">Com 20% de acréscimo, um item que custa R$ 100 sai por R$ 120 na proposta.</small>
+        </div></div>
+        <button class="btn" onclick="saveSettings()">Salvar preferências</button>
+      </div></details>
+      <details class="setting-group"><summary>Modelos e opções avançadas</summary><div class="setting-body">
+        <div class="grid-3"><div class="field"><label for="cfgMode">Provedor</label><select id="cfgMode">
+          <option value="auto" ${s.api_mode==='auto'?'selected':''}>Automático</option>
+          <option value="ai_studio" ${s.api_mode==='ai_studio'?'selected':''}>Google AI Studio</option>
+          <option value="vertex_express" ${s.api_mode==='vertex_express'?'selected':''}>Vertex AI Express</option></select></div>
+        <div class="field"><label for="cfgAutoRoute">Seleção do modelo</label><select id="cfgAutoRoute">
+          <option value="1" ${s.auto_model_routing !== '0' ? 'selected':''}>Automática, por prioridade</option>
+          <option value="0" ${s.auto_model_routing === '0' ? 'selected':''}>Apenas o primeiro da lista</option></select></div>
+        <div class="field"><label for="cfgCooldown">Intervalo entre tentativas (s)</label><input type="number" id="cfgCooldown" min="15" max="600" step="15" value="${esc(s.model_cooldown_sec || '90')}"></div></div>
+        <button class="btn" onclick="saveSettings()">Salvar opções</button>
+        <div class="model-list"><h4>Prioridade dos modelos</h4>
+        <div class="row-flex"><button class="btn btn-sm" onclick="discoverModels()">Detectar modelos</button><button class="btn btn-sm" onclick="resetHealth()">Redefinir disponibilidade</button></div>
+        <div class="tbl-wrap"><table><thead><tr><th>Ordem</th><th>Modelo</th><th>Estado</th><th>Ações</th></tr></thead><tbody id="cfgModelRows">${modelRows()}</tbody></table></div>
+        <label for="newModelId">Adicionar modelo</label><div class="row-flex"><input type="text" id="newModelId" placeholder="Identificador do modelo"><button class="btn" onclick="addCustomModel()">Adicionar</button></div>
+        <p class="model-note" id="cfgLog">${esc(s.last_routing_log || '')}</p></div>
+      </div></details>
+      ${STATE.platform === 'Windows' ? `<details class="setting-group"><summary>Atalho no Windows</summary><div class="setting-body"><button class="btn" onclick="createDesktopShortcut()">Criar atalho na área de trabalho</button></div></details>` : ''}
+    </div>`;
+}
+
+
+async function saveSettings() {
+  const res = await api('/api/settings', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...(document.getElementById('cfgKey').value.trim() ? {gemini_api_key: document.getElementById('cfgKey').value.trim()} : {}),
+      api_mode: document.getElementById('cfgMode').value,
+      auto_model_routing: document.getElementById('cfgAutoRoute').value,
+      model_cooldown_sec: document.getElementById('cfgCooldown').value,
+      default_margin_pct: document.getElementById('cfgMargin').value,
+      auto_title_pattern: document.getElementById('cfgAutoPat').value,
+    }),
+  });
+  document.getElementById('cfgKey').value = '';
+  document.getElementById('cfgKey').placeholder = res.settings.has_gemini_key ? 'Chave salva · digite para substituir' : 'Cole sua chave';
+  STATE.settings = res.settings;
+  STATE.models_status = res.models_status || STATE.models_status;
+  refreshModelRows();
+  updateSidebar();
+  toast('Configurações salvas!');
+}
+
+async function testConn() {
+  const box = document.getElementById('connStatus');
+  box.innerHTML = '<div class="alert alert-info">Testando a conexão…</div>';
+  try {
+    await saveSettings();
+    const res = await api('/api/test-connection', { method: 'POST', body: '{}' });
+    STATE.settings = res.settings;
+    STATE.models_status = res.models_status || [];
+    updateSidebar();
+    refreshModelRows();
+    document.getElementById('connStatus').innerHTML = `
+      <div class="alert alert-ok">
+        <b>Conexão verificada.</b> Modelo: ${esc(res.best_model)}.
+      </div>
+    `;
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-bad">Falha na conexão: ${esc(err.message)}</div>`;
+  }
+}
+
+async function discoverModels() {
+  try {
+    showLoader('Consultando todos os modelos disponíveis na API do Google e ordenando por potência...');
+    await saveSettings();
+    const res = await api('/api/models/discover', { method: 'POST', body: '{}' });
+    STATE.models_status = res.models_status || [];
+    hideLoader();
+    refreshModelRows();
+    toast(res.live_count ? `${res.live_count} modelos encontrados via ${res.discovered_via}.` : 'A API não retornou modelos. A lista configurada foi mantida.', 4500);
+  } catch (err) {
+    hideLoader();
+    alert('Erro ao detectar modelos: ' + err.message);
+  }
+}
+
+async function resetHealth() {
+  const res = await api('/api/models/reset-health', { method: 'POST', body: '{}' });
+  STATE.models_status = res.models_status || [];
+  refreshModelRows();
+  toast('Todos os modelos resetados — a próxima chamada tentará do 1º da fila!');
+}
+
+async function persistModelOrder(list) {
+  const res = await api('/api/models/save', {
+    method: 'POST',
+    body: JSON.stringify({ models: list.map(m => ({ id: m.id, enabled: m.enabled })) }),
+  });
+  STATE.models_status = res.models_status || [];
+  refreshModelRows();
+}
+
+async function moveModel(idx, delta) {
+  const list = [...STATE.models_status];
+  const target = idx + delta;
+  if (target < 0 || target >= list.length) return;
+  [list[idx], list[target]] = [list[target], list[idx]];
+  await persistModelOrder(list);
+}
+
+async function toggleModelEnabled(idx) {
+  const list = [...STATE.models_status];
+  list[idx] = { ...list[idx], enabled: !list[idx].enabled };
+  await persistModelOrder(list);
+}
+
+async function removeModel(idx) {
+  const list = [...STATE.models_status];
+  list.splice(idx, 1);
+  await persistModelOrder(list);
+  toast('Modelo removido da fila.');
+}
+
+async function addCustomModel() {
+  const inp = document.getElementById('newModelId');
+  const mid = inp.value.trim().replace(/^models\//, '');
+  if (!mid) { toast('Digite o nome do modelo (ex: gemini-3.5-pro).'); return; }
+  const list = [{ id: mid, enabled: true }, ...STATE.models_status.filter(m => m.id !== mid)];
+  await persistModelOrder(list);
+  inp.value = '';
+  toast(`Modelo ${mid} adicionado no topo da prioridade!`);
+}
+
+async function createDesktopShortcut() {
+  try {
+    const res = await api('/api/create-shortcut', { method: 'POST', body: '{}' });
+    toast(res.message, 5000);
+  } catch (err) {
+    alert('Não foi possível criar o atalho: ' + err.message);
+  }
+}
+
+window.addEventListener('unhandledrejection', event => {
+  hideLoader();
+  toast(event.reason?.message || 'Não foi possível concluir a operação.', 7500);
+});
+// Init
+(async () => {
+  try {
+    await refreshState();
+    if (location.hash === '#precos') {
+      const recente = STATE.pregoes.find(p => p.spec_json && p.spec_json !== '[]');
+      if (recente) {
+        STATE.tab = 't4';
+        await go('station', recente.id);
+        return;
+      }
+    }
+    render();
+  }
+  catch(err){ document.getElementById('appMain').innerHTML = `<div class="alert alert-warn">Falha ao carregar o painel. ${esc(err.message)} <button class="btn" onclick="location.reload()">Tentar novamente</button></div>`; }
+})();
+</script>
+</body>
+</html>

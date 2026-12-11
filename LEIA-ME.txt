@@ -1,0 +1,26 @@
+CÉREBRO DE LICITAÇÕES · VERSÃO 8 PARA WINDOWS
+
+Atualização de uma instalação existente
+1. Feche a janela do Python que está rodando o Cérebro de Licitações.
+2. Extraia o ZIP. Abra a nova pasta CerebroLicitacoes.
+3. Copie o conteúdo dela para DENTRO da pasta CerebroLicitacoes que você já usa, onde está iniciar.py. Quando o Windows perguntar, substitua os arquivos de mesmo nome. A pasta data guarda seu histórico e o arquivo .env pode conter sua chave. Mantenha ambos no lugar. Os caminhos dos anexos da v7 dependem dessa pasta.
+4. Abra iniciar.py. O navegador abrirá o painel. Deixe a janela do Python aberta durante o uso.
+
+Primeiro uso
+Extraia a pasta completa e abra iniciar.py com o Python 3. O sistema foi testado com Python 3.12 e usa a biblioteca padrão. Se o Windows abrir um editor de texto, abra o Terminal na pasta extraída e execute python iniciar.py.
+
+Fluxo de trabalho
+• Novo pregão cadastra editais e anexos em PDF, DOCX, XLSX, CSV, TXT ou ZIP. Para planilhas antigas, abra o .xls no Excel e salve uma cópia em .xlsx.
+• A triagem automática precisa de uma chave do Gemini e de internet. Em Configurações, informe a chave e use Testar conexão. Ao executar uma análise, os documentos ou dados necessários são enviados ao Gemini. Se a triagem falhar, abra o processo salvo para tentar de novo.
+• Em Kit e especificação, adicione itens manualmente ou solicite o mapeamento pelo Gemini. Revise quantidades, preços e fichas técnicas e clique em Salvar alterações.
+• A aprovação do pregão abre a Auditoria. O descarte registra a decisão e abre Novo pregão.
+• O mapeamento identifica as marcas e modelos citados no edital, os trechos sobre sua adequação e a regra para equipamentos fora de linha. Em um kit antigo, um novo mapeamento refaz os itens a partir dos anexos. Isso substitui as edições manuais do kit.
+• A conferência por equipamento e a matriz do Excel mostram cada requisito, o valor encontrado e sua evidência. Uma melhoria comprovada em um requisito mínimo conta como atendimento. Falta de comprovação aparece como inconclusiva.
+• Se o Gemini limitar as solicitações, abra o pregão em Kit e especificação. Depois da espera indicada, use Continuar pesquisa dos pendentes. Os itens concluídos ficam salvos. Se o modelo já foi localizado, o programa retoma a revisão técnica. Quando a API indicar cota diária ou zero, confira a disponibilidade da cota do projeto antes de retomar.
+• Em Planilha de preços, informe o BDI e gere o Excel. O cálculo aplica o percentual sobre o custo do kit. O cadastro, a edição manual e a exportação funcionam localmente.
+• No painel, procure pelo nome do processo, órgão, número ou pregoeiro. O filtro ao lado permite selecionar a decisão.
+
+Verificação local
+Na pasta de iniciar.py, execute python -m unittest discover -s testes -v com Python 3.12.
+Os testes criam um banco temporário, usam arquivos de exemplo e dispensam chave do Gemini.
+Para verificar a conexão da sua instalação com o Google, use Configurações > Testar Conexão.

@@ -1,0 +1,34 @@
+# Cérebro de Licitações
+
+Painel local para acompanhar pregões eletrônicos, da leitura do edital à montagem da proposta. O sistema reúne prazos, anexos, requisitos técnicos e custos de cada processo em um só lugar.
+
+![Painel com um pregão fictício aguardando decisão](docs/painel.png)
+
+## Do edital à proposta
+
+1. Cadastre um pregão e anexe o edital e os documentos de referência.
+2. Use a triagem para consultar prazos, itens e regras de participação. Revise as informações extraídas antes de decidir se vai participar.
+3. Confira os requisitos, monte o kit de equipamentos e informe os custos.
+4. Defina o acréscimo sobre o custo e exporte a planilha de preços em Excel.
+
+As regras iniciais e os dados da captura de tela são fictícios. Você pode cadastrar seus próprios critérios na tela **Regras**.
+
+## Executar no Windows
+
+Baixe e extraia o projeto ou clone o repositório. Com o Python 3.12 instalado, abra um terminal na pasta que contém `iniciar.py` e execute:
+
+```console
+python iniciar.py
+```
+
+O painel abre no navegador. Mantenha o terminal aberto durante o uso. O projeto usa a biblioteca padrão do Python e armazena o histórico localmente em SQLite, na pasta `data/`.
+
+O cadastro, a edição manual e a exportação funcionam offline. Para usar as análises com IA, informe sua própria chave do Gemini em **Configurações**. Ao solicitar uma análise, o sistema envia ao serviço o conteúdo necessário dos documentos selecionados.
+
+## Executar os testes
+
+```console
+python -m unittest discover -s testes -v
+```
+
+Os testes usam dados temporários e funcionam sem uma chave do Gemini.
