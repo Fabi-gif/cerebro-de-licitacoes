@@ -8,6 +8,12 @@ Painel local para acompanhar pregões eletrônicos, da leitura do edital à mont
 
 ![Painel com um pregão fictício aguardando decisão](docs/painel.png)
 
+## Como surgiu a ideia
+
+Na V2 Integradora de Soluções, nossa equipe levava, em média, de dois a três dias só para ler os arquivos de um novo edital. Em alguns pregões, recebíamos mais de um documento com 300 páginas cada. Quando uma especificação do edital divergia da que aparecia em um anexo, precisávamos localizar os dois trechos e entender o que aquela diferença mudava na proposta.
+
+Foi dessa rotina que nasceu o Cérebro de Licitações. Criei o protótipo para facilitar a comparação entre o edital e os anexos e reunir os pontos que a equipe precisava revisar antes de decidir se participaria do pregão.
+
 ## Do edital à proposta
 
 1. Cadastre um pregão e anexe o edital e os documentos de referência.
