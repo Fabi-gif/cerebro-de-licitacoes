@@ -1,5 +1,7 @@
 # Cérebro de Licitações
 
+[![Status dos testes](https://github.com/Fabi-gif/cerebro-de-licitacoes/actions/workflows/validar.yml/badge.svg?branch=main)](https://github.com/Fabi-gif/cerebro-de-licitacoes/actions/workflows/validar.yml)
+
 **[Abrir o painel de demonstração](https://cerebro-de-licitacoes.fabieana.chatgpt.site)**
 
 Teste pelo navegador com um pregão fictício. Você pode cadastrar outro pregão, editar o kit e gerar a planilha de preços. Cada aba começa com dados próprios e volta ao exemplo inicial ao recarregar. Para fazer a triagem e a auditoria online, informe sua própria chave do Google AI Studio em **Configurações**. A chave fica na aba e os documentos selecionados são enviados ao Google mediante confirmação.
