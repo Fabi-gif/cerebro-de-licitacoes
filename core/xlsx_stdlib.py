@@ -10,6 +10,7 @@ from decimal import Decimal
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
 from typing import Any, Dict, List, Optional, Tuple
+from core.erros import Aviso
 from core.aderencia import item_para_revisao
 from core.valores import centavos, numero
 
@@ -146,7 +147,7 @@ def read_xlsx_to_text(xlsx_path: str, max_rows_per_sheet: Optional[int] = None) 
                 if lines:
                     chunks.append(f"=== ABA: {sh_name} ===\n" + "\n".join(lines))
     except Exception as exc:
-        raise ValueError(f"Planilha inválida: {os.path.basename(xlsx_path)}. Salve novamente em .xlsx.") from exc
+        raise Aviso(f"Planilha inválida: {os.path.basename(xlsx_path)}. Salve novamente em .xlsx.") from exc
 
     return "\n\n".join(chunks)
 
@@ -166,7 +167,7 @@ def read_docx_to_text(docx_path: str) -> str:
                 if txt:
                     parts.append(txt)
     except Exception as exc:
-        raise ValueError(f"Documento inválido: {os.path.basename(docx_path)}. Salve novamente em .docx.") from exc
+        raise Aviso(f"Documento inválido: {os.path.basename(docx_path)}. Salve novamente em .docx.") from exc
     return f"=== ARQUIVO WORD: {os.path.basename(docx_path)} ===\n" + "\n".join(parts) if parts else ""
 
 

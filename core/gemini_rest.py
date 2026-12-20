@@ -25,6 +25,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from core.privacidade import SomenteLocal, verificar_rede
+from core.erros import Aviso, mensagem, FalhaGemini
 from core.database import (
     DEFAULT_MODEL_CATALOG,
     get_model_priority_list,
@@ -42,7 +44,7 @@ _HEALTH_LOCK = threading.Lock()
 _MODEL_HEALTH: Dict[str, Dict[str, Any]] = {}
 
 
-class GeminiEmEspera(RuntimeError):
+class GeminiEmEspera(FalhaGemini):
     def __init__(self, segundos, motivo, por_modelo=False, repetir=True):
         self.ate = time.time() + segundos
         self.motivo = motivo
@@ -206,7 +208,7 @@ def get_models_status_snapshot(conta=None, vertex=None) -> List[Dict[str, Any]]:
     now = time.time()
     cfg_list = get_model_priority_list()
     if conta is None:
-        key = (get_setting("gemini_api_key") or os.getenv("GEMINI_API_KEY", "")).strip()
+        key = (get_setting("gemini_api_key")).strip()
         conta = hashlib.sha256(key.encode()).digest()
         modo = get_setting("api_mode", "auto")
         vertex = modo == "vertex_express" or (modo == "auto" and key.startswith("AQ."))
@@ -246,9 +248,9 @@ def get_models_status_snapshot(conta=None, vertex=None) -> List[Dict[str, Any]]:
 
 class GeminiRestClient:
     def __init__(self, api_key: Optional[str] = None, api_mode: Optional[str] = None):
-        self.api_key = (api_key or get_setting("gemini_api_key") or os.getenv("GEMINI_API_KEY", "")).strip()
+        self.api_key = (api_key or get_setting("gemini_api_key")).strip()
         if not self.api_key:
-            raise ValueError("Chave da API do Gemini não configurada. Vá em Configurações e informe sua chave.")
+            raise Aviso("Chave da API do Gemini não configurada. Vá em Configurações e informe sua chave.")
 
         mode = (api_mode or get_setting("api_mode", "auto") or "auto").strip().lower()
         if mode == "vertex_express":
@@ -274,19 +276,19 @@ class GeminiRestClient:
         if clean_m.startswith("models/"):
             clean_m = clean_m[7:]
         m = quote(clean_m, safe="-._")
-        k = quote(self.api_key, safe="")
         if use_vertex:
-            url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{m}:generateContent?key={k}"
-            headers = {"Content-Type": "application/json"}
+            url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{m}:generateContent"
         else:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
-            headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
-        return url, headers
+        return url, {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
 
     def _post_raw(self, model: str, payload: Dict[str, Any], use_vertex: bool, timeout: int = 240) -> Dict[str, Any]:
         url, headers = self._endpoint(model, use_vertex)
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = Request(url, data=body, headers=headers, method="POST")
+        req = Request(url, data=body, method="POST")
+        for name, value in headers.items():
+            req.add_unredirected_header(name, value)
+        verificar_rede()
         with urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
@@ -330,18 +332,19 @@ class GeminiRestClient:
 
     def _fetch_live_models(self, use_vertex: bool) -> List[str]:
         """Tenta consultar a lista viva de modelos diretamente da API do Google."""
-        k = quote(self.api_key, safe="")
         candidates_urls: List[Tuple[str, Dict[str, str]]] = []
         if use_vertex:
-            candidates_urls.append((f"https://aiplatform.googleapis.com/v1/publishers/google/models?pageSize=100&key={k}", {}))
-            candidates_urls.append((f"https://aiplatform.googleapis.com/v1beta1/publishers/google/models?pageSize=100&key={k}", {}))
+            candidates_urls.append(("https://aiplatform.googleapis.com/v1/publishers/google/models?pageSize=100", {"x-goog-api-key": self.api_key}))
+            candidates_urls.append(("https://aiplatform.googleapis.com/v1beta1/publishers/google/models?pageSize=100", {"x-goog-api-key": self.api_key}))
         else:
             candidates_urls.append(("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {"x-goog-api-key": self.api_key}))
 
         found: List[str] = []
         for url, headers in candidates_urls:
+            verificar_rede()
             try:
-                req = Request(url, headers=headers, method="GET")
+                req = Request(url, method="GET")
+                req.add_unredirected_header("x-goog-api-key", headers["x-goog-api-key"])
                 with urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 models_arr = data.get("models") or data.get("publisherModels") or []
@@ -410,7 +413,7 @@ class GeminiRestClient:
         snap = get_models_status_snapshot(self._conta, self.use_vertex)
         enabled = [m for m in snap if m["enabled"]]
         if not enabled:
-            raise ValueError("Ative pelo menos um modelo nas Configurações.")
+            raise Aviso("Ative pelo menos um modelo nas Configurações.")
 
         if not self.auto_routing:
             enabled = enabled[:1]
@@ -429,13 +432,13 @@ class GeminiRestClient:
         em_espera = [m["cooldown_remaining"] for m in enabled if m["health_state"] == "cooldown"]
         if em_espera:
             raise GeminiEmEspera(min(em_espera), "Os modelos estão em espera após uma falha temporária.")
-        raise ValueError("Nenhum modelo habilitado está disponível. Em Configurações, use Detectar Modelos da API.")
+        raise Aviso("Nenhum modelo habilitado está disponível. Em Configurações, use Detectar Modelos da API.")
 
     @staticmethod
     def _extract_answer_text(resp_json: Dict[str, Any]) -> str:
         cands = resp_json.get("candidates") or []
         if not cands:
-            raise ValueError(f"Resposta sem candidatos da API: {str(resp_json)[:300]}")
+            raise Aviso("O Gemini não retornou uma resposta utilizável.")
         parts = (cands[0].get("content") or {}).get("parts") or []
         texts = [p.get("text", "") for p in parts if "text" in p and not p.get("thought")]
         return "\n".join(texts).strip()
@@ -457,7 +460,7 @@ class GeminiRestClient:
     @staticmethod
     def extract_json(text: str) -> Any:
         if not text:
-            raise ValueError("Resposta vazia recebida do Gemini.")
+            raise Aviso("Resposta vazia recebida do Gemini.")
         cleaned = text.strip()
         candidates: List[str] = []
         for m in re.finditer(r"```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```", cleaned, re.DOTALL):
@@ -473,19 +476,17 @@ class GeminiRestClient:
                 candidates.append(cleaned[st : en + 1])
         candidates.append(cleaned)
 
-        last_err: Optional[Exception] = None
         for cand in candidates:
             try:
                 return json.loads(cand)
-            except Exception as e:
-                last_err = e
+            except ValueError:
                 # Tenta remover vírgulas sobrando antes de } ou ]
                 fixed = re.sub(r",\s*([}\]])", r"\1", cand)
                 try:
                     return json.loads(fixed)
                 except Exception:
                     continue
-        raise ValueError(f"JSON inválido na resposta: {last_err}")
+        raise Aviso("O Gemini devolveu dados em formato inválido.")
 
     def _build_file_parts(self, file_paths: List[str]) -> List[Dict[str, Any]]:
         parts: List[Dict[str, Any]] = []
@@ -496,7 +497,7 @@ class GeminiRestClient:
             size = os.path.getsize(path)
             if ext == ".pdf":
                 if size > MAX_INLINE_PDF_BYTES:
-                    raise ValueError(
+                    raise Aviso(
                         f"O PDF '{os.path.basename(path)}' tem {size / (1024*1024):.1f} MB (acima de 19 MB). "
                         "Comprima ou divida o PDF."
                     )
@@ -506,15 +507,15 @@ class GeminiRestClient:
             elif ext == ".docx":
                 txt = read_docx_to_text(path)
                 if not txt.strip():
-                    raise ValueError(f"Nenhum texto legível no anexo {os.path.basename(path)}.")
+                    raise Aviso(f"Nenhum texto legível no anexo {os.path.basename(path)}.")
                 if txt:
                     parts.append({"text": txt})
             elif ext == ".xls":
-                raise ValueError("Converta o arquivo .xls para .xlsx no Excel e cadastre o edital com a nova planilha.")
+                raise Aviso("Converta o arquivo .xls para .xlsx no Excel e cadastre o edital com a nova planilha.")
             elif ext == ".xlsx":
                 txt = read_xlsx_to_text(path)
                 if not txt.strip():
-                    raise ValueError(f"Nenhum texto legível no anexo {os.path.basename(path)}.")
+                    raise Aviso(f"Nenhum texto legível no anexo {os.path.basename(path)}.")
                 if txt:
                     parts.append({"text": f"=== PLANILHA ANEXA: {os.path.basename(path)} ===\n{txt}"})
             elif ext in (".txt", ".csv", ".md"):
@@ -525,7 +526,7 @@ class GeminiRestClient:
                 except UnicodeDecodeError:
                     txt = raw.decode("cp1252")
                 if not txt.strip():
-                    raise ValueError(f"Nenhum texto legível no anexo {os.path.basename(path)}.")
+                    raise Aviso(f"Nenhum texto legível no anexo {os.path.basename(path)}.")
                 parts.append({"text": f"=== TEXTO ANEXO: {os.path.basename(path)} ===\n{txt}"})
         return parts
 
@@ -549,7 +550,7 @@ class GeminiRestClient:
                     resp = self._solicitar(mid, payload, use_vertex=try_vertex, timeout=25)
                     txt = self._extract_answer_text(resp)
                     if not txt:
-                        raise ValueError("O modelo devolveu uma resposta sem texto.")
+                        raise Aviso("O modelo devolveu uma resposta sem texto.")
                     self.use_vertex = try_vertex
                     label = "Vertex AI Express" if try_vertex else "Google AI Studio"
                     set_setting("api_mode", "vertex_express" if try_vertex else "ai_studio")
@@ -572,12 +573,7 @@ class GeminiRestClient:
                     pausas.append(pausa)
                     continue
                 except HTTPError as exc:
-                    detail = ""
-                    try:
-                        detail = exc.read().decode("utf-8", errors="ignore")[:260]
-                    except Exception:
-                        pass
-                    last_err = f"{mid} HTTP {exc.code}: {detail}"
+                    last_err = mensagem(exc)
                     if exc.code in (401, 403):
                         auth_failed = True
                         break
@@ -592,8 +588,10 @@ class GeminiRestClient:
                     else:
                         tried_log.append(f"{mid} ({exc.code})")
                         continue
+                except SomenteLocal:
+                    raise
                 except Exception as exc:
-                    last_err = f"{mid}: {exc}"
+                    last_err = mensagem(exc)
                     tried_log.append(f"{mid} (erro)")
                     continue
             if pausas and not auth_failed:
@@ -602,7 +600,7 @@ class GeminiRestClient:
                 # Se não foi erro de autenticação e já varreu tudo nesse endpoint, tenta o outro só por garantia
                 continue
 
-        raise RuntimeError(f"Nenhum modelo respondeu na conexão. Último erro: {last_err}")
+        raise FalhaGemini(f"Nenhum modelo respondeu na conexão. {last_err}")
 
     def generate_json(
         self,
@@ -690,13 +688,7 @@ class GeminiRestClient:
                         move_next_model = True
                         break
                     except HTTPError as exc:
-                        detail = ""
-                        try:
-                            detail = exc.read().decode("utf-8", errors="ignore")[:350]
-                        except Exception:
-                            pass
-                        last_error = RuntimeError(f"[{mid}] HTTP {exc.code}: {detail}")
-
+                        last_error = exc
                         if exc.code in (401, 403):
                             alt_vertex = not self.use_vertex
                             try:
@@ -723,6 +715,8 @@ class GeminiRestClient:
                                 route_steps.append(f"{mid} (429)")
                                 move_next_model = True
                                 break
+                            except SomenteLocal:
+                                raise
                             except Exception as exc2:
                                 last_error = exc2
                                 route_steps.append(f"{mid} ({exc.code})")
@@ -765,6 +759,8 @@ class GeminiRestClient:
                         move_next_model = True
                         break
 
+                    except SomenteLocal:
+                        raise
                     except (ValueError, KeyError, json.JSONDecodeError) as exc:
                         last_error = exc
                         if json_try == 0:
@@ -781,6 +777,4 @@ class GeminiRestClient:
 
         if pausas:
             raise min(pausas, key=lambda x: x.ate)
-        raise RuntimeError(
-            f"Todos os modelos disponíveis falharam ({' → '.join(route_steps)}). Último erro: {last_error}"
-        )
+        raise FalhaGemini(f"Os modelos disponíveis falharam. {mensagem(last_error)}")

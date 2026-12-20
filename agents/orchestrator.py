@@ -13,6 +13,8 @@ from agents.prompts import (
     build_spec_search_prompt,
     build_triagem_prompt,
 )
+from core.erros import Aviso, mensagem
+from core.privacidade import SomenteLocal
 from core.aderencia import chave, dados_edital, item_para_revisao, lista_textos, verificar_fabricacao
 from core.candidatos import escolher_candidato, identidade, opcoes_locais, preencher_opcao_local
 from core.database import (
@@ -33,12 +35,12 @@ from core.valores import numero
 def _validar_lista(resultado, campo):
     elementos = resultado.get(campo, [])
     if not isinstance(elementos, list) or any(not isinstance(v, dict) for v in elementos):
-        raise ValueError(f"O Gemini devolveu o campo {campo} em formato inválido. Tente novamente.")
+        raise Aviso(f"O Gemini devolveu o campo {campo} em formato inválido. Tente novamente.")
 
 
 def _validar_aprendizado(resultado):
     if not isinstance(resultado, dict) or not {"licoes_sugeridas", "catalogo_sugerido"}.intersection(resultado):
-        raise ValueError("O Gemini não devolveu as sugestões de aprendizado no formato esperado.")
+        raise Aviso("O Gemini não devolveu as sugestões de aprendizado no formato esperado.")
     for campo in ("licoes_sugeridas", "catalogo_sugerido"):
         _validar_lista(resultado, campo)
     return resultado
@@ -86,9 +88,9 @@ def _get_pregao_files(pregao: Dict[str, Any]) -> List[str]:
     paths = [f.get("path", "") for f in files_info]
     missing = [f.get("name", "Anexo") for f in files_info if not os.path.isfile(f.get("path", ""))]
     if missing:
-        raise ValueError("Anexos ausentes na pasta do pregão: " + ", ".join(missing))
+        raise Aviso("Há anexos ausentes na pasta do pregão. Confira os arquivos cadastrados.")
     if not paths:
-        raise ValueError("Este pregão não tem anexos disponíveis.")
+        raise Aviso("Este pregão não tem anexos disponíveis.")
     return paths
 
 
@@ -103,10 +105,10 @@ class BrainOrchestrator:
     ) -> Dict[str, Any]:
         pregao = get_pregao(pregao_id)
         if not pregao:
-            raise ValueError("Pregão não encontrado.")
+            raise Aviso("Pregão não encontrado.")
         file_paths = _get_pregao_files(pregao)
         if not file_paths:
-            raise ValueError("Nenhum arquivo encontrado neste pregão.")
+            raise Aviso("Nenhum arquivo encontrado neste pregão.")
 
         rules = list_rules(fase="Triagem", only_active=True)
         lessons = list_lessons(status="ativa")
@@ -118,7 +120,7 @@ class BrainOrchestrator:
         )
 
         if not isinstance(result, dict) or not isinstance(result.get("identificacao"), dict):
-            raise ValueError("A triagem voltou sem identificação estruturada. Tente novamente.")
+            raise Aviso("A triagem voltou sem identificação estruturada. Tente novamente.")
         for campo in ("avaliacao_regras", "tabela_itens_resumo", "locais_detalhados"):
             _validar_lista(result, campo)
         id_blk = result["identificacao"]
@@ -146,10 +148,10 @@ class BrainOrchestrator:
     def apply_auto_title(pregao_id: int, pattern: Optional[str] = None) -> str:
         pregao = get_pregao(pregao_id)
         if not pregao:
-            raise ValueError("Pregão não encontrado.")
+            raise Aviso("Pregão não encontrado.")
         triagem = json.loads(pregao["triagem_json"]) if pregao.get("triagem_json") else None
         if not triagem:
-            raise ValueError("Rode primeiro o Agente 1 (Triagem) para ler os dados do edital.")
+            raise Aviso("Rode primeiro o Agente 1 (Triagem) para ler os dados do edital.")
         id_blk = triagem.get("identificacao", {})
         new_title = compose_auto_title(id_blk, fallback_title=pregao.get("titulo", ""), pattern=pattern)
         update_pregao(pregao_id, titulo=new_title, auto_named=1)
@@ -162,7 +164,7 @@ class BrainOrchestrator:
     ) -> Dict[str, Any]:
         pregao = get_pregao(pregao_id)
         if not pregao:
-            raise ValueError("Pregão não encontrado.")
+            raise Aviso("Pregão não encontrado.")
         file_paths = _get_pregao_files(pregao)
         rules = list_rules(fase="Auditoria", only_active=True)
         lessons = list_lessons(status="ativa")
@@ -173,7 +175,7 @@ class BrainOrchestrator:
             status_cb=status_cb,
         )
         if not isinstance(result, dict) or "achados" not in result:
-            raise ValueError("A auditoria voltou sem a lista de achados. Tente novamente.")
+            raise Aviso("A auditoria voltou sem a lista de achados. Tente novamente.")
         _validar_lista(result, "achados")
         update_pregao(pregao_id, auditoria_json=json.dumps(result, ensure_ascii=False), status="Em Análise (Fase 2)")
         return result
@@ -185,7 +187,7 @@ class BrainOrchestrator:
     ) -> Dict[str, Any]:
         pregao = get_pregao(pregao_id)
         if not pregao:
-            raise ValueError("Pregão não encontrado.")
+            raise Aviso("Pregão não encontrado.")
         file_paths = _get_pregao_files(pregao)
         rules = list_rules(fase="Engenharia", only_active=True)
         lessons = list_lessons(status="ativa")
@@ -197,7 +199,7 @@ class BrainOrchestrator:
         )
 
         if not isinstance(result, dict):
-            raise ValueError("O mapeamento retornou em formato inválido. Tente novamente.")
+            raise Aviso("O mapeamento retornou em formato inválido. Tente novamente.")
         for campo in ("itens_diretos", "itens_indiretos", "lotes"):
             _validar_lista(result, campo)
         combined: List[Dict[str, Any]] = []
@@ -226,7 +228,7 @@ class BrainOrchestrator:
             combined.append(it)
 
         if not combined:
-            raise ValueError("A leitura não identificou itens. Revise os anexos ou adicione itens manualmente.")
+            raise Aviso("A leitura não identificou itens. Revise os anexos ou adicione itens manualmente.")
         # Um novo mapeamento pode ser seguido de uma pausa de cota. Conservar o
         # modelo anterior apenas como opção para o mesmo item, sem reutilizar o laudo.
         anteriores = {}
@@ -358,11 +360,11 @@ class BrainOrchestrator:
         except GeminiEmEspera as exc:
             pausa_revisao = exc
             verdict = {"status_aderencia": "Revisão Manual", "parecer_juiz": "Modelo localizado. Revisão técnica pendente."}
-        except Exception as exc_j:
+        except Exception:
             verdict = {
                 "status_aderencia": "Revisão Manual",
                 "risco_desclassificacao": "Médio",
-                "parecer_juiz": f"Modelo sugerido encontrado, mas o Juiz Técnico pediu revisão manual ({exc_j}).",
+                "parecer_juiz": "Modelo sugerido encontrado. A avaliação técnica falhou e exige revisão manual.",
             }
 
         updated = dict(item)
@@ -430,7 +432,7 @@ class BrainOrchestrator:
         """
         pregao = get_pregao(pregao_id)
         if not pregao or not pregao.get("spec_json"):
-            raise ValueError("Mapeie primeiro os itens do kit antes de especificar os modelos.")
+            raise Aviso("Mapeie primeiro os itens do kit antes de especificar os modelos.")
 
         anterior = pregao["spec_json"]
         items: List[Dict[str, Any]] = json.loads(anterior)
@@ -489,8 +491,10 @@ class BrainOrchestrator:
             except GeminiEmEspera as exc:
                 pausa = exc.aviso()
                 items[idx]["pesquisa_pausada"] = pausa
+            except SomenteLocal:
+                raise
             except Exception as exc:
-                msg_e = str(exc)
+                msg_e = mensagem(exc)
                 if not all(identidade(it)):
                     items[idx]["status_aderencia"] = "Revisão Manual"
                 items[idx]["erro_busca"] = msg_e
@@ -531,7 +535,7 @@ class BrainOrchestrator:
     def run_agent5_build_excel(pregao_id: int, margin_pct: float = 0.0) -> Dict[str, Any]:
         pregao = get_pregao(pregao_id)
         if not pregao:
-            raise ValueError("Pregão não encontrado.")
+            raise Aviso("Pregão não encontrado.")
         triagem = json.loads(pregao["triagem_json"]) if pregao.get("triagem_json") else {}
         auditoria_obj = json.loads(pregao["auditoria_json"]) if pregao.get("auditoria_json") else {}
         kit_obj = json.loads(pregao["kit_json"]) if pregao.get("kit_json") else {}
@@ -557,7 +561,7 @@ class BrainOrchestrator:
                     "status_aderencia": "Pendente Cotação",
                 })
         if not items:
-            raise ValueError(
+            raise Aviso(
                 "Este pregão ainda não tem itens mapeados. Rode o Agente 3 (Mapear Kit 100%) na Aba 3 antes de gerar a planilha."
             )
 
@@ -616,11 +620,11 @@ class BrainOrchestrator:
     ) -> Dict[str, Any]:
         pregao = get_pregao(pregao_id)
         if not pregao:
-            raise ValueError("Pregão não encontrado.")
+            raise Aviso("Pregão não encontrado.")
         ai_txt = read_xlsx_to_text(pregao.get("ai_excel_path", "")) if pregao.get("ai_excel_path") else "(Planilha IA não gerada)"
         boss_txt = read_xlsx_to_text(boss_excel_path)
         if not boss_txt:
-            raise ValueError("Não foi possível ler dados da planilha final.")
+            raise Aviso("Não foi possível ler dados da planilha final.")
         res = self.gemini.generate_json(
             prompt=build_learning_compare_prompt(ai_txt, boss_txt, pregao.get("outcome", ""), pregao.get("outcome_notes", "")),
             temperature=0.2,
@@ -637,7 +641,7 @@ class BrainOrchestrator:
     ) -> Dict[str, Any]:
         txt = read_xlsx_to_text(excel_path)
         if not txt:
-            raise ValueError("A planilha enviada parece estar vazia.")
+            raise Aviso("A planilha enviada parece estar vazia.")
         res = self.gemini.generate_json(
             prompt=build_learning_legacy_prompt(txt, os.path.basename(excel_path)),
             temperature=0.2,

@@ -148,3 +148,8 @@ input[type=checkbox] { accent-color: #225aa6; }
 }
 .settings-lines::before { left: 3px; top: -3px; }
 .settings-lines::after { right: 3px; bottom: -3px; }
+
+.privacy-mode {display:inline-flex; gap:.65rem; align-items:center; font-weight:650; cursor:pointer}
+.privacy-mode input {width:1.15rem; height:1.15rem; margin:0; accent-color:#1d5396}
+.connection-card .field-hint {display:block; max-width:78ch; margin:8px 0 12px; line-height:1.55}
+#cfgRemover[hidden] {display:none}

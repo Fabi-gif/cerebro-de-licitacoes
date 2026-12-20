@@ -1,17 +1,25 @@
-CÉREBRO DE LICITAÇÕES · VERSÃO 8 PARA WINDOWS
+CÉREBRO DE LICITAÇÕES · VERSÃO 8.1 PARA WINDOWS
 
-Atualização de uma instalação existente
-1. Feche a janela do Python que está rodando o Cérebro de Licitações.
-2. Extraia o ZIP. Abra a nova pasta CerebroLicitacoes.
-3. Copie o conteúdo dela para DENTRO da pasta CerebroLicitacoes que você já usa, onde está iniciar.py. Quando o Windows perguntar, substitua os arquivos de mesmo nome. A pasta data guarda seu histórico e o arquivo .env pode conter sua chave. Mantenha ambos no lugar. Os caminhos dos anexos da v7 dependem dessa pasta.
-4. Abra iniciar.py. O navegador abrirá o painel. Deixe a janela do Python aberta durante o uso.
+Como atualizar sem perder os pregões
+1. Feche o programa e faça uma cópia de segurança da instalação atual em local privado. O backup pode conter uma chave antiga e documentos reais.
+2. Extraia o novo ZIP. Entre na pasta extraída que contém iniciar.py.
+3. Copie o conteúdo dessa pasta para dentro da pasta em que você já usa o programa. Substitua os arquivos do programa de mesmo nome. Mantenha a pasta data e o arquivo .env existentes no lugar. Os pregões antigos guardam os caminhos dos anexos.
+4. Abra iniciar.py com o Python 3.12, usando a conta do Windows que usará o painel. Mantenha a janela do Python aberta. Confira os pregões e, em Configurações, confira como a chave está guardada.
+
+Privacidade e proteção da chave
+• Em Configurações, marque Somente local para bloquear novas chamadas ao Google. A preferência continua ativa na próxima abertura. O cadastro, a edição e a exportação para Excel continuam disponíveis.
+• Ao cadastrar um pregão, a triagem começa desmarcada. Para usar IA, confira o que será enviado e autorize cada operação. Se cancelar, o pregão continuará salvo localmente. A confirmação inclui as tentativas automáticas da mesma análise.
+• A triagem, a auditoria e o mapeamento podem enviar PDFs completos com metadados, textos de anexos, regras e lições. A pesquisa de modelos pode usar a Pesquisa Google. A comparação e o aprendizado podem incluir preços e observações. Só autorize dados que você possa compartilhar.
+• As chaves salvas no painel usam a proteção da sua conta do Windows. Na primeira abertura, o programa migra a chave antiga do banco após conferir se consegue recuperá-la. Se a proteção falhar, a chave antiga permanece no banco, o painel avisa e impede seu uso. Você pode continuar localmente.
+• A chave definida em GEMINI_API_KEY ou em .env continua disponível e não é copiada para o banco. Uma cópia em .env permanece em texto legível. Para deixar apenas a versão protegida, salve a chave no painel, confira a indicação de proteção e depois remova apenas a linha correspondente de .env. Reinicie o programa.
+• Proteja o acesso à sua conta. A proteção da chave não cifra os editais, o banco inteiro nem os backups anteriores. Para compartilhar o programa, use o ZIP do código publicado. Não envie a pasta da instalação em uso.
 
 Primeiro uso
 Extraia a pasta completa e abra iniciar.py com o Python 3. O sistema foi testado com Python 3.12 e usa a biblioteca padrão. Se o Windows abrir um editor de texto, abra o Terminal na pasta extraída e execute python iniciar.py.
 
 Fluxo de trabalho
 • Novo pregão cadastra editais e anexos em PDF, DOCX, XLSX, CSV, TXT ou ZIP. Para planilhas antigas, abra o .xls no Excel e salve uma cópia em .xlsx.
-• A triagem automática precisa de uma chave do Gemini e de internet. Em Configurações, informe a chave e use Testar conexão. Ao executar uma análise, os documentos ou dados necessários são enviados ao Gemini. Se a triagem falhar, abra o processo salvo para tentar de novo.
+• A triagem automática precisa de uma chave do Gemini e de internet. Em Configurações, informe a chave e use Testar conexão. O teste usa uma mensagem de exemplo, sem anexos. Se a triagem falhar, abra o processo salvo para tentar de novo.
 • Em Kit e especificação, adicione itens manualmente ou solicite o mapeamento pelo Gemini. Revise quantidades, preços e fichas técnicas e clique em Salvar alterações.
 • A aprovação do pregão abre a Auditoria. O descarte registra a decisão e abre Novo pregão.
 • O mapeamento identifica as marcas e modelos citados no edital, os trechos sobre sua adequação e a regra para equipamentos fora de linha. Em um kit antigo, um novo mapeamento refaz os itens a partir dos anexos. Isso substitui as edições manuais do kit.

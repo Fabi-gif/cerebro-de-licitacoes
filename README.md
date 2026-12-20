@@ -35,7 +35,17 @@ python iniciar.py
 
 O painel abre no navegador. Mantenha o terminal aberto durante o uso. O projeto usa a biblioteca padrão do Python e armazena o histórico localmente em SQLite, na pasta `data/`.
 
-O cadastro, a edição manual e a exportação funcionam offline. Para usar as análises com IA, informe sua própria chave do Gemini em **Configurações**. Ao solicitar uma análise, o sistema envia ao serviço o conteúdo necessário dos documentos selecionados.
+Para atualizar uma instalação existente, siga o [guia de atualização](LEIA-ME.txt). Preserve a pasta `data/` na mesma localização para manter o histórico e os anexos.
+
+## Privacidade no painel local · v8.1
+
+- **Somente local** em **Configurações** bloqueia novas chamadas ao Google. É possível cadastrar pregões, editar o kit e exportar o Excel nesse modo. A opção fica salva após fechar o programa.
+- **Análises com IA** pedem confirmação por operação. A triagem ao cadastrar começa desmarcada. O aviso identifica os dados da tarefa, que podem incluir PDFs completos com metadados, conteúdo de planilhas, preços, regras, catálogo e lições. Cancelar preserva o cadastro. A autorização vale para as tentativas da mesma operação. O teste de conexão e a detecção de modelos não enviam documentos.
+- **Chave do Gemini** salva pelo painel no Windows usa [DPAPI por usuário](https://learn.microsoft.com/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). O programa verifica a leitura antes de migrar uma chave antiga. Se a migração falhar, preserva o registro anterior, bloqueia seu uso e avisa no painel. Fora do Windows, novas chaves digitadas ficam na memória até fechar o programa.
+- **Variável de ambiente** `GEMINI_API_KEY` continua aceita. O programa não copia a variável para o banco. Se ela vier de um arquivo `.env`, o arquivo original ainda contém o valor em texto legível.
+- **Arquivos privados** permanecem sob sua responsabilidade. A proteção da chave não cifra o banco inteiro, os documentos nem os backups. O [arquivo de exclusões do Git](.gitignore) ajuda a evitar a inclusão acidental de planilhas, arquivos compactados e anexos. Confira a lista antes de publicar. Arquivos já rastreados exigem revisão separada.
+
+Os caminhos internos dos anexos e planilhas ficam no servidor local. O navegador recebe os nomes e usa a ação de download. O painel é de uso local e deve permanecer em `127.0.0.1`.
 
 ## Executar os testes
 

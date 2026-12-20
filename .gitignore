@@ -8,3 +8,31 @@
 __pycache__/
 *.py[cod]
 .venv/
+
+# Documentos de trabalho e exportações (também fora da pasta data).
+*.[xX][lL][sS]*
+*.[xX][lL][tT]*
+*.[cC][sS][vV]
+*.[tT][sS][vV]
+*.[oO][dD][sS]
+*.[pP][dD][fF]
+*.[dD][oO][cC]*
+*.[tT][xX][tT]
+!/LEIA-ME.txt
+
+# Pacotes, backups, relatórios de erro e credenciais.
+*.[zZ][iI][pP]
+*.7[zZ]
+*.[rR][aA][rR]
+*.gz
+*.tar
+*.bak
+*.log
+*.sql
+*.key
+*.pem
+*.pfx
+*.p12
+*.env
+*.env.*
+*~

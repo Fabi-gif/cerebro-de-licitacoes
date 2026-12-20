@@ -1,11 +1,15 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from core import chaves
+from core.erros import Aviso
 
-class KitAlterado(ValueError):
+
+class KitAlterado(Aviso):
     def __init__(self):
         super().__init__("O kit mudou em outra operação. Reabra o pregão para carregar a versão salva.")
 
@@ -66,6 +70,7 @@ def _raw_conn() -> sqlite3.Connection:
     os.makedirs(PREGOES_DIR, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA secure_delete=ON")
     return conn
 
 
@@ -179,7 +184,6 @@ def _init_db_unlocked() -> None:
     default_mode = "vertex_express" if env_key.startswith("AQ.") else "auto"
 
     defaults = {
-        "gemini_api_key": env_key,
         "api_mode": default_mode,
         "auto_model_routing": "1",
         "model_cooldown_sec": "90",
@@ -192,11 +196,7 @@ def _init_db_unlocked() -> None:
     for k, v in defaults.items():
         cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
-    if env_key:
-        cur.execute(
-            "UPDATE settings SET value = ? WHERE key = 'gemini_api_key' AND (value IS NULL OR TRIM(value) = '')",
-            (env_key,),
-        )
+    chaves.inicializar(conn)
 
     # Atualiza apenas o rótulo usado por versões anteriores do painel.
     cur.execute("UPDATE pregoes SET status = 'Aguardando decisão' WHERE status = 'Aguardando Chefe'")
@@ -232,7 +232,14 @@ def _init_db_unlocked() -> None:
     conn.close()
 
 
+def credencial_gemini():
+    with closing(get_conn()) as conn:
+        return chaves.ler(conn, DB_PATH)
+
+
 def get_setting(key: str, default: str = "") -> str:
+    if key == "gemini_api_key":
+        return credencial_gemini()[0] or default
     conn = get_conn()
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     conn.close()
@@ -241,12 +248,16 @@ def get_setting(key: str, default: str = "") -> str:
 
 def get_all_settings() -> Dict[str, str]:
     conn = get_conn()
-    rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    rows = conn.execute("SELECT key, value FROM settings WHERE key != 'gemini_api_key'").fetchall()
     conn.close()
     return {r["key"]: r["value"] for r in rows}
 
 
 def set_setting(key: str, value: str) -> None:
+    if key == "gemini_api_key":
+        with closing(get_conn()) as conn:
+            chaves.salvar(conn, DB_PATH, value)
+        return
     conn = get_conn()
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
     conn.commit()

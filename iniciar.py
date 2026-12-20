@@ -1,5 +1,5 @@
 """
-Cérebro de Licitações — Central de análise (v8)
+Cérebro de Licitações — Central de análise (v8.1)
 Roteador inteligente aberto a todos os modelos Gemini disponíveis, sempre priorizando
 o modelo de maior potência, com queda automática em caso de sobrecarga/indisponibilidade
 e retorno automático ao mais potente assim que possível.
@@ -15,7 +15,6 @@ import socket
 import subprocess
 import sys
 import threading
-import traceback
 import uuid
 import webbrowser
 import zipfile
@@ -29,6 +28,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from agents.orchestrator import BrainOrchestrator
+from core import privacidade
+from core.erros import Aviso, mensagem
 from core.aderencia import item_para_revisao
 from core.candidatos import opcoes_locais, preencher_opcao_local
 from core.database import (
@@ -38,6 +39,7 @@ from core.database import (
     add_lesson,
     add_rule,
     create_pregao,
+    credencial_gemini,
     delete_catalog_item,
     delete_lesson,
     delete_pregao,
@@ -99,20 +101,20 @@ def _save_b64_files(files_payload: List[Dict[str, str]], folder: str) -> List[Di
     os.makedirs(folder, exist_ok=True)
     saved_meta: List[Dict[str, str]] = []
     for item in files_payload:
-        fname = os.path.basename(item.get("name", "documento.pdf"))
+        fname = os.path.basename(item.get("name", "documento.pdf").replace("\\", "/"))
         ext = Path(fname).suffix.lower()
         if ext not in ALLOWED_EXTS | {".zip"}:
-            raise ValueError(f"Formato não aceito: {fname}. Use PDF, DOCX, XLSX, TXT, CSV ou ZIP.")
+            raise Aviso(f"Formato não aceito: {fname}. Use PDF, DOCX, XLSX, TXT, CSV ou ZIP.")
         if Path(fname).is_reserved() or ":" in fname:
-            raise ValueError("Nome de anexo inválido no Windows.")
+            raise Aviso("Nome de anexo inválido no Windows.")
         if os.path.exists(os.path.join(folder, fname)):
-            raise ValueError(f"Há dois anexos com o mesmo nome: {fname}. Renomeie um deles.")
+            raise Aviso(f"Há dois anexos com o mesmo nome: {fname}. Renomeie um deles.")
         b64_data = item.get("data_b64", "")
         if "," in b64_data:
             b64_data = b64_data.split(",", 1)[1]
         raw = base64.b64decode(b64_data, validate=True)
         if not raw:
-            raise ValueError(f"O arquivo {fname} está vazio.")
+            raise Aviso(f"O arquivo {fname} está vazio.")
         ext = Path(fname).suffix.lower()
         dest = os.path.join(folder, fname)
         with open(dest, "wb") as fh:
@@ -126,18 +128,18 @@ def _save_b64_files(files_payload: List[Dict[str, str]], folder: str) -> List[Di
                 for member in zf.infolist():
                     relative = Path(member.filename)
                     if relative.suffix.lower() == ".xls":
-                        raise ValueError("Converta as planilhas .xls do ZIP para .xlsx antes de importar.")
+                        raise Aviso("Converta as planilhas .xls do ZIP para .xlsx antes de importar.")
                     if member.is_dir() or relative.suffix.lower() not in ALLOWED_EXTS or relative.name.startswith("~$"):
                         continue
                     if relative.is_absolute() or relative.drive or ".." in relative.parts or any(":" in part or Path(part).is_reserved() for part in relative.parts):
-                        raise ValueError("Nome de arquivo inválido dentro do ZIP.")
+                        raise Aviso("Nome de arquivo inválido dentro do ZIP.")
                     target = Path(ex_dir) / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with zf.open(member) as src, target.open("xb") as dst:
                         shutil.copyfileobj(src, dst)
                     matched += 1
                 if not matched:
-                    raise ValueError(f"{fname} não contém anexos compatíveis.")
+                    raise Aviso(f"{fname} não contém anexos compatíveis.")
             for root_d, _, fns in os.walk(ex_dir):
                 for fn in fns:
                     if Path(fn).suffix.lower() in ALLOWED_EXTS and not fn.startswith("~$"):
@@ -170,19 +172,31 @@ def _create_desktop_shortcut() -> str:
 def _receber_planilha(body, pasta, prefixo):
     nome = Path(body.get("filename") or "").name
     if Path(nome).suffix.lower() != ".xlsx":
-        raise ValueError("Selecione uma planilha no formato .xlsx.")
+        raise Aviso("Selecione uma planilha no formato .xlsx.")
     conteudo = base64.b64decode((body.get("data_b64") or "").split(",")[-1], validate=True)
     if not conteudo:
-        raise ValueError("A planilha está vazia.")
+        raise Aviso("A planilha está vazia.")
     destino = Path(pasta) / f"{prefixo}_{uuid.uuid4().hex}.xlsx"
     with destino.open("xb") as arquivo:
         arquivo.write(conteudo)
     return str(destino)
 
 
+def _resumo(p):
+    campos = ("id", "titulo", "orgao", "numero_pregao", "pregoeiro", "valor_estimado",
+              "data_abertura", "prazo_impugnacao", "status", "boss_decision")
+    return {**{k: p.get(k) for k in campos}, "tem_kit": bool(p.get("spec_json") and p["spec_json"] != "[]")}
+
+
 def _enrich_pregao(p: Dict[str, Any]) -> Dict[str, Any]:
-    out = dict(p)
-    for field in ("files_json", "triagem_json", "auditoria_json", "kit_json", "spec_json"):
+    out = {k: v for k, v in p.items() if not k.endswith("_path") and k != "files_json"}
+    try:
+        arquivos = json.loads(p.get("files_json") or "[]")
+        out["files"] = [{"name": str(f.get("name", "")).replace("\\", "/").split("/")[-1]}
+                        for f in arquivos if isinstance(f, dict)]
+    except (TypeError, ValueError):
+        out["files"] = []
+    for field in ("triagem_json", "auditoria_json", "kit_json", "spec_json"):
         raw = out.get(field)
         key = field.replace("_json", "")
         if raw:
@@ -199,7 +213,7 @@ def _enrich_pregao(p: Dict[str, Any]) -> Dict[str, Any]:
             revisado["opcoes_modelos"] = opcoes_locais(revisado, catalogo)
             out["spec"][idx] = revisado
     out["versao_kit"] = _versao_kit(p)
-    out["has_excel"] = bool(out.get("ai_excel_path") and os.path.exists(out["ai_excel_path"]))
+    out["has_excel"] = bool(p.get("ai_excel_path") and os.path.exists(p["ai_excel_path"]))
     out["whatsapp_summary"] = format_boss_summary_whatsapp(out["triagem"]) if isinstance(out.get("triagem"), dict) else ""
     return out
 
@@ -209,8 +223,13 @@ def _versao_kit(p):
 
 
 def _public_settings() -> Dict[str, Any]:
-    settings = get_all_settings()
-    settings["has_gemini_key"] = bool(settings.pop("gemini_api_key", "") or os.getenv("GEMINI_API_KEY"))
+    campos = {"api_mode", "auto_model_routing", "model_cooldown_sec", "model_priority_json",
+              "last_model_used", "last_routing_log", "default_margin_pct", "auto_title_pattern", "somente_local"}
+    settings = {k: v for k, v in get_all_settings().items() if k in campos}
+    chave, origem = credencial_gemini()
+    settings["has_gemini_key"] = bool(chave)
+    settings["origem_chave"] = origem
+    settings["chave_no_ambiente"] = bool(os.getenv("GEMINI_API_KEY", "").strip())
     return settings
 
 
@@ -223,6 +242,9 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'; connect-src 'self'; base-uri 'none'")
         if extra_headers:
             for k, v in extra_headers.items():
                 self.send_header(k, v)
@@ -239,7 +261,7 @@ class AppHandler(BaseHTTPRequestHandler):
             return {}
         data = json.loads(self.rfile.read(length).decode("utf-8"))
         if not isinstance(data, dict):
-            raise ValueError("Envie os campos da operação como um objeto JSON.")
+            raise Aviso("Envie os campos da operação como um objeto JSON.")
         return data
 
     def do_GET(self) -> None:
@@ -262,7 +284,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
             if path == "/api/state":
                 self._send_json(200, {
-                    "pregoes": list_pregoes(),
+                    "pregoes": [_resumo(p) for p in list_pregoes()],
                     "rules": list_rules(),
                     "lessons": list_lessons(),
                     "catalog": list_catalog(),
@@ -311,11 +333,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 self._send_json(200, job)
                 return
 
-            self._send_json(404, {"error": f"Rota não encontrada: {path}"})
+            self._send_json(404, {"error": "Rota não encontrada."})
         except (ValueError, zipfile.BadZipFile) as exc:
-            self._send_json(400, {"error": str(exc)})
+            self._send_json(400, {"error": mensagem(exc)})
         except Exception as exc:
-            self._send_json(500, {"error": str(exc), "trace": traceback.format_exc()[-600:]})
+            self._send_json(500, {"error": mensagem(exc)})
 
     def _origem_local(self):
         host = self.headers.get("Host", "").lower()
@@ -335,14 +357,34 @@ class AppHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json()
 
+            if path == "/api/privacidade":
+                local = body.get("somente_local")
+                if not isinstance(local, bool):
+                    raise Aviso("Escolha o modo de operação.")
+                set_setting("somente_local", "1" if local else "0")
+                privacidade.cancelar_pendentes()
+                self._send_json(200, {"ok": True, "settings": _public_settings()})
+                return
+
+            if path == "/api/confirmar-envio":
+                if body.get("confirmado") is not True:
+                    raise Aviso("Confirme o envio antes de prosseguir.")
+                token = privacidade.confirmar(str(body.get("destino", "")))
+                self._send_json(200, {"autorizacao": token})
+                return
+
+            if path in {"/api/models/discover", "/api/test-connection"}:
+                privacidade.verificar_rede()
+
             # ---- Settings & Models ----
             if path == "/api/settings":
-                old_key = get_all_settings().get("gemini_api_key", "")
-                for k in ("gemini_api_key", "api_mode", "auto_model_routing", "model_cooldown_sec", "default_margin_pct", "auto_title_pattern"):
+                if "gemini_api_key" in body:
+                    set_setting("gemini_api_key", body["gemini_api_key"])
+                    reset_model_health()
+                    privacidade.cancelar_pendentes()
+                for k in ("api_mode", "auto_model_routing", "model_cooldown_sec", "default_margin_pct", "auto_title_pattern"):
                     if k in body:
                         set_setting(k, str(body[k]).strip())
-                if "gemini_api_key" in body and str(body["gemini_api_key"]).strip() != old_key:
-                    reset_model_health()
                 self._send_json(200, {
                     "ok": True,
                     "settings": _public_settings(),
@@ -420,6 +462,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 if "versao_kit" in body and body["versao_kit"] != _versao_kit(atual):
                     raise KitAlterado()
 
+                if action in privacidade.ACOES:
+                    privacidade.consumir(path, body.get("autorizacao"))
+
                 if action == "delete":
                     delete_pregao(pid)
                     self._send_json(200, {"ok": True})
@@ -454,12 +499,12 @@ class AppHandler(BaseHTTPRequestHandler):
                 if action == "save-spec":
                     items = body.get("items")
                     if not isinstance(items, list) or not all(isinstance(it, dict) for it in items):
-                        raise ValueError("Informe a lista de equipamentos do kit.")
+                        raise Aviso("Informe a lista de equipamentos do kit.")
                     for it in items:
                         it.pop("opcoes_modelos", None)
                         for campo in ("quantidade", "preco_unitario"):
                             if it.get(campo) not in (None, "") and numero(it[campo]) < 0:
-                                raise ValueError("Quantidade e preço devem ser iguais ou maiores que zero.")
+                                raise Aviso("Quantidade e preço devem ser iguais ou maiores que zero.")
                     update_pregao(pid, especificacao_anterior=atual["spec_json"], spec_json=json.dumps(items, ensure_ascii=False, allow_nan=False))
                     self._send_json(200, {"ok": True, "pregao": _enrich_pregao(get_pregao(pid))})
                     return
@@ -478,7 +523,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=_enrich_pregao(get_pregao(pid)),
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                     threading.Thread(target=_run1, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
                     return
@@ -497,7 +542,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=_enrich_pregao(get_pregao(pid)),
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                     threading.Thread(target=_run2, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
                     return
@@ -516,7 +561,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=_enrich_pregao(get_pregao(pid)),
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                     threading.Thread(target=_run3, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
                     return
@@ -539,7 +584,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=enriched,
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                     threading.Thread(target=_run_full, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
                     return
@@ -562,7 +607,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=enriched,
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                     threading.Thread(target=_run4, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
                     return
@@ -599,7 +644,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=_enrich_pregao(get_pregao(pid)),
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                     threading.Thread(target=_run4i, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
                     return
@@ -607,7 +652,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 if action == "agent5":
                     margin = float(body.get("margin_pct") or 0.0)
                     if not math.isfinite(margin) or not 0 <= margin <= 200:
-                        raise ValueError("Informe uma margem entre 0 e 200%.")
+                        raise Aviso("Informe uma margem entre 0 e 200%.")
                     info = BrainOrchestrator.run_agent5_build_excel(pid, margin_pct=margin)
                     self._send_json(200, {
                         "ok": True,
@@ -619,7 +664,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
                 if action == "agent6":
                     if not atual.get("ai_excel_path") or not os.path.isfile(atual["ai_excel_path"]):
-                        raise ValueError("Gere a planilha de preços do pregão antes de comparar com a planilha final.")
+                        raise Aviso("Gere a planilha de preços do pregão antes de comparar com a planilha final.")
                     dest = _receber_planilha(body, atual["folder_path"], "Planilha_Final")
                     jid = _create_job("Agente 6 comparando planilha da IA com a planilha final...")
                     def _run6():
@@ -634,7 +679,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 result=res,
                             )
                         except Exception as e:
-                            _update_job(jid, status="error", error=str(e))
+                            _update_job(jid, status="error", error=mensagem(e))
                             Path(dest).unlink(missing_ok=True)
                     threading.Thread(target=_run6, daemon=True).start()
                     self._send_json(200, {"ok": True, "job_id": jid})
@@ -694,6 +739,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
             # ---- Planilha Antiga ----
             if path == "/api/learn-legacy":
+                privacidade.consumir(path, body.get("autorizacao"))
                 tmp_dest = _receber_planilha(body, PREGOES_DIR, "_legacy")
                 jid = _create_job("Agente 6 extraindo padrões e equipamentos da planilha antiga...")
                 def _run_leg():
@@ -708,20 +754,20 @@ class AppHandler(BaseHTTPRequestHandler):
                             result=res,
                         )
                     except Exception as e:
-                        _update_job(jid, status="error", error=str(e))
+                        _update_job(jid, status="error", error=mensagem(e))
                     finally:
                         Path(tmp_dest).unlink(missing_ok=True)
                 threading.Thread(target=_run_leg, daemon=True).start()
                 self._send_json(200, {"ok": True, "job_id": jid})
                 return
 
-            self._send_json(404, {"error": f"Rota POST não encontrada: {path}"})
+            self._send_json(404, {"error": "Rota não encontrada."})
         except KitAlterado as exc:
-            self._send_json(409, {"error": str(exc)})
+            self._send_json(409, {"error": mensagem(exc)})
         except (ValueError, zipfile.BadZipFile) as exc:
-            self._send_json(400, {"error": str(exc)})
+            self._send_json(400, {"error": mensagem(exc)})
         except Exception as exc:
-            self._send_json(500, {"error": str(exc), "trace": traceback.format_exc()[-600:]})
+            self._send_json(500, {"error": mensagem(exc)})
 
 
 def _find_free_port(preferred: int = 8765) -> int:
@@ -741,7 +787,7 @@ def main(abrir_precos=False) -> None:
     if abrir_precos:
         url += "/#precos"
     print("=" * 64, flush=True)
-    print("  CEREBRO DE LICITACOES — CENTRAL DE ANALISE (v8)", flush=True)
+    print("  CEREBRO DE LICITACOES — CENTRAL DE ANALISE (v8.1)", flush=True)
     print(f"  Rodando em: {url}", flush=True)
     print("  Motor Inteligente de Modelos: Maior Potencia + Queda Automatica", flush=True)
     print("  Mantenha esta janela aberta enquanto usar o sistema.", flush=True)

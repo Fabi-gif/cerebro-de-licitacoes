@@ -262,6 +262,46 @@ async function api(url, opts = {}) {
   return data;
 }
 
+function somenteLocal() {
+  return STATE.settings.somente_local === '1';
+}
+
+// Cada operação que usa dados de trabalho tem uma confirmação própria.
+async function confirmarEnvio(acao, pid, arquivo = '') {
+  if (somenteLocal()) {
+    toast('O modo somente local está ativo. Desative-o em Configurações para usar a IA.', 6000);
+    return null;
+  }
+  if (!STATE.settings.has_gemini_key) {
+    toast('Configure uma chave do Gemini para usar a IA.', 5000);
+    return null;
+  }
+  const anexos = 'Edital e anexos do pregão, regras e lições aplicáveis. PDFs seguem na íntegra, inclusive metadados. Nos outros formatos, seguem o texto e o nome do arquivo.';
+  const pesquisa = 'Itens do kit, requisitos, instruções, referências de outros itens, catálogo e lições. Pode haver consultas à Pesquisa Google.';
+  const detalhe = {
+    agent1: anexos, agent2: anexos, agent3: anexos,
+    'kit-full': anexos + '\n' + pesquisa,
+    agent4: pesquisa, 'agent4-item': pesquisa,
+    agent6: 'Conteúdo das duas planilhas, incluindo preços, desfecho e observações do pregão.',
+    'learn-legacy': 'Conteúdo da planilha selecionada, incluindo os preços e fornecedores que ela contiver.'
+  }[acao];
+  if (!detalhe) throw new Error('Operação de IA inválida.');
+  const atual = STATE.activePregao;
+  const nomes = ['agent1', 'agent2', 'agent3', 'kit-full'].includes(acao)
+    ? (atual?.files || []).map(f => f.name) : [];
+  if (arquivo) nomes.push(arquivo);
+  const lista = nomes.length ? '\n\n' + nomes.slice(0, 5).map(n => '• ' + n).join('\n') +
+    (nomes.length > 5 ? `\nE mais ${nomes.length - 5} arquivo(s).` : '') : '';
+  const titulo = pid && atual?.id === pid ? `\nPregão · ${atual.titulo}` : '';
+  const texto = `Enviar dados ao Google Gemini?${titulo}\n\n${detalhe}${lista}\n\nA confirmação vale só para esta operação, incluindo novas tentativas. Cancele para manter os dados no computador.`;
+  if (!window.confirm(texto)) return null;
+  const destino = pid ? `/api/pregoes/${pid}/${acao}` : '/api/learn-legacy';
+  const res = await api('/api/confirmar-envio', {
+    method: 'POST', body: JSON.stringify({destino, confirmado: true})
+  });
+  return res.autorizacao;
+}
+
 async function pollJob(jobId) {
   while (true) {
     await new Promise(r => setTimeout(r, 1200));
@@ -316,8 +356,8 @@ async function loadPregao(id) {
 
 function updateSidebar(){
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view===STATE.view));
-  document.getElementById('sideApiPill').innerHTML = `<button class="api-pill" onclick="go('settings')">${STATE.settings.has_gemini_key?'Gemini configurado':'Configurar Gemini'}</button>`;
-  document.getElementById('sideStats').innerHTML = `Central de análise <b>· v8</b>`;
+  document.getElementById('sideApiPill').innerHTML = `<button class="api-pill" onclick="go('settings')">${somenteLocal() ? 'Somente local' : STATE.settings.has_gemini_key ? 'Gemini configurado' : 'Configurar Gemini'}</button>`;
+  document.getElementById('sideStats').innerHTML = `Central de análise <b>· v8.1</b>`;
 }
 
 async function go(view, pregaoId = null) {
@@ -357,7 +397,8 @@ function viewDashboard() {
     <button class="btn" onclick="go('new')">Novo pregão</button></div>
     <div class="paper-art" aria-hidden="true"><i class="sheet"></i><i class="sheet"></i></div></header>
     <div class="grid-4 signals">${metrics.map(([name,count,color])=>`<div class="metric" style="--dot:${color}"><small>${name}</small><b>${count}</b></div>`).join('')}</div>
-    ${!STATE.settings.has_gemini_key ? `<section class="onboarding"><div><strong>Ative a leitura dos editais</strong><p>Conecte sua chave do Gemini para usar a triagem e a pesquisa de equipamentos.</p></div><button class="btn" onclick="go('settings')">Configurar Gemini</button></section>`:''}
+    ${STATE.settings.origem_chave === 'pendente' || STATE.settings.origem_chave === 'bloqueada' ? `<div class="alert alert-warn">${esc(avisoChave(STATE.settings))} <button class="btn" onclick="go('settings')">Ver configurações</button></div>` : ''}
+    ${STATE.settings.origem_chave === 'vazia' && !somenteLocal() ? `<section class="onboarding"><div><strong>Ative a leitura dos editais</strong><p>Conecte sua chave do Gemini para usar a triagem e a pesquisa de equipamentos.</p></div><button class="btn" onclick="go('settings')">Configurar Gemini</button></section>`:''}
     <section class="workspace"><header class="workspace-head"><h3>Meus pregões</h3><div class="row-flex">
     <input type="text" aria-label="Buscar pregão" placeholder="Buscar por nome ou órgão" value="${esc(STATE.dashQuery || '')}" oninput="STATE.dashQuery=this.value;updateProcessList()">
     <select aria-label="Filtrar por decisão" onchange="STATE.dashFilter=this.value;updateProcessList()">
@@ -413,9 +454,10 @@ function viewNewPregao() {
       </div>
       <div class="field form-footer">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" id="npRunNow" ${STATE.settings.has_gemini_key ? "checked" : "disabled"} style="width:auto"> Fazer triagem ao salvar ${STATE.settings.has_gemini_key ? "" : "(configure o Gemini para ativar)"}
+          <input type="checkbox" id="npRunNow" ${STATE.settings.has_gemini_key && !somenteLocal() ? "" : "disabled"} style="width:auto"> Pedir triagem ao Gemini após salvar ${somenteLocal() ? "(modo somente local)" : STATE.settings.has_gemini_key ? "" : "(configure o Gemini para ativar)"}
         </label>
       </div>
+      <p class="field-hint">Salvar mantém os anexos no computador. O envio ao Google exige confirmação.</p>
       <button class="btn btn-primary" onclick="submitNewPregao()">Salvar pregão</button>
     </div>
   `;
@@ -438,12 +480,15 @@ async function submitNewPregao(){
     STATE.pregoes.unshift(created.pregao);
     STATE.view='station';
     STATE.tab='t1';
-    if(runNow){
-      const job=await api(`/api/pregoes/${created.id}/agent1`,{method:'POST',body:'{}'});
+    hideLoader();
+    const autorizacao = runNow ? await confirmarEnvio('agent1', created.id) : null;
+    if(autorizacao){
+      showLoader('Analisando o edital e os anexos…');
+      const job=await api(`/api/pregoes/${created.id}/agent1`,{method:'POST',body:JSON.stringify({autorizacao})});
       STATE.activePregao=await pollJob(job.job_id);
     }
     await refreshState();
-    toast(runNow?'Edital salvo e triagem concluída.':'Edital salvo.');
+    toast(autorizacao?'Edital salvo e triagem concluída.':'Edital salvo no computador.');
   } catch(err) {
     alert(created?`Pregão salvo. ${err.message}\nVocê pode continuar pela estação do pregão.`:err.message);
   } finally {
@@ -919,8 +964,10 @@ async function saveKitItems(pid, avisar = true) {
 }
 async function runAgent(pid, action, msg) {
   try {
+    const autorizacao = await confirmarEnvio(action, pid);
+    if (!autorizacao) return;
     showLoader(msg);
-    const job = await api(`/api/pregoes/${pid}/${action}`, { method: 'POST', body: '{}' });
+    const job = await api(`/api/pregoes/${pid}/${action}`, { method: 'POST', body: JSON.stringify({autorizacao}) });
     STATE.activePregao = await pollJob(job.job_id);
     await refreshState();
     hideLoader();
@@ -933,8 +980,10 @@ async function runAgent(pid, action, msg) {
 }
 async function runFullKit(pid) {
   try {
+    const autorizacao = await confirmarEnvio('kit-full', pid);
+    if (!autorizacao) return;
     showLoader('Mapeando o edital e pesquisando os modelos…');
-    const job = await api(`/api/pregoes/${pid}/kit-full`, { method: 'POST', body: '{}' });
+    const job = await api(`/api/pregoes/${pid}/kit-full`, { method: 'POST', body: JSON.stringify({autorizacao}) });
     const out = await pollJob(job.job_id);
     STATE.activePregao = out;
     await refreshState();
@@ -957,9 +1006,11 @@ function resumoPesquisa(stats) {
 
 async function runAgent4(pid, somentePendentes = false) {
   try {
+    const autorizacao = await confirmarEnvio('agent4', pid);
+    if (!autorizacao) return;
     showLoader('Pesquisando os equipamentos do kit…');
     await saveKitItems(pid, false);
-    const job = await api(`/api/pregoes/${pid}/agent4`, { method: 'POST', body: JSON.stringify({somente_pendentes: somentePendentes}) });
+    const job = await api(`/api/pregoes/${pid}/agent4`, { method: 'POST', body: JSON.stringify({autorizacao, somente_pendentes: somentePendentes}) });
     const out = await pollJob(job.job_id);
     STATE.activePregao = out;
     await refreshState();
@@ -977,11 +1028,13 @@ async function runAgent4(pid, somentePendentes = false) {
 async function reSearchItem(pid, idx) {
   const extra = document.getElementById(`reInp_${idx}`).value.trim();
   try {
+    const autorizacao = await confirmarEnvio('agent4-item', pid);
+    if (!autorizacao) return;
     showLoader('Re-pesquisando equipamento em sites oficiais...');
     await saveKitItems(pid, false);
     const job = await api(`/api/pregoes/${pid}/agent4-item`, {
       method: 'POST',
-      body: JSON.stringify({ index: idx, extra_instruction: extra }),
+      body: JSON.stringify({autorizacao, index: idx, extra_instruction: extra }),
     });
     STATE.activePregao = await pollJob(job.job_id);
     hideLoader();
@@ -1199,11 +1252,13 @@ async function runAgent6(pid) {
   const inp = document.getElementById('bossXlsxInp');
   if (!inp.files.length) { toast('Selecione a planilha final em .xlsx.'); return; }
   try {
+    const autorizacao = await confirmarEnvio('agent6', pid, inp.files[0].name);
+    if (!autorizacao) return;
     showLoader('Agente 6 comparando planilha da IA com a planilha final...');
     const fObj = await fileToB64(inp.files[0]);
     const job = await api(`/api/pregoes/${pid}/agent6`, {
       method: 'POST',
-      body: JSON.stringify({ filename: fObj.name, data_b64: fObj.data_b64 }),
+      body: JSON.stringify({autorizacao, filename: fObj.name, data_b64: fObj.data_b64 }),
     });
     STATE.learnResult = await pollJob(job.job_id);
     hideLoader();
@@ -1448,9 +1503,11 @@ async function runLegacyLearn() {
   const inp = document.getElementById('legXlsxInp');
   if (!inp.files.length) { toast('Selecione uma planilha .xlsx.'); return; }
   try {
+    const autorizacao = await confirmarEnvio('learn-legacy', null, inp.files[0].name);
+    if (!autorizacao) return;
     showLoader('Agente 6 identificando padrões e equipamentos...');
     const fObj = await fileToB64(inp.files[0]);
-    const job = await api('/api/learn-legacy', { method: 'POST', body: JSON.stringify({ filename: fObj.name, data_b64: fObj.data_b64 }) });
+    const job = await api('/api/learn-legacy', { method: 'POST', body: JSON.stringify({autorizacao, filename: fObj.name, data_b64: fObj.data_b64 }) });
     STATE.legacyResult = await pollJob(job.job_id);
     hideLoader(); render(); toast('Extração concluída!');
   } catch (err) {
@@ -1484,16 +1541,72 @@ function refreshModelRows() {
   if (log) log.textContent = STATE.settings.last_routing_log || '';
 }
 
+function avisoChave(s) {
+  const origem = {
+    windows: 'O Windows protege a chave com sua conta de usuário.',
+    ambiente: 'Chave lida de GEMINI_API_KEY. O painel não a copia para o banco. Se veio de um arquivo .env, ele ainda contém a chave.',
+    sessao: 'A chave fica na memória até você fechar o programa.',
+    bloqueada: 'A chave não abriu nesta conta. Use a conta original do Windows ou informe outra chave.',
+    pendente: 'A chave antiga continua no banco sem proteção. O uso dela foi bloqueado. Guarde uma cópia segura antes de substituí-la ou removê-la.',
+    vazia: STATE.platform === 'Windows' ? 'A chave será protegida pela sua conta do Windows.' : 'Neste sistema, a chave fica apenas na memória enquanto o programa estiver aberto.'
+  };
+  const aviso = s.chave_no_ambiente && s.origem_chave !== 'ambiente'
+    ? ' Há também uma chave no ambiente ou em .env. Remover a chave do painel não apaga essa cópia.' : '';
+  return (origem[s.origem_chave] || '') + aviso;
+}
+
+async function alterarModo(input) {
+  const novo = input.checked;
+  input.disabled = true;
+  try {
+    const res = await api('/api/privacidade', {method:'POST', body:JSON.stringify({somente_local: novo})});
+    STATE.settings = res.settings;
+    updateSidebar();
+    document.getElementById('cfgTest').disabled = novo;
+    document.getElementById('cfgDiscover').disabled = novo;
+    toast(novo ? 'Envios ao Google bloqueados.' : 'Análises disponíveis mediante confirmação.');
+  } catch(err) {
+    input.checked = !novo;
+    toast(err.message);
+  } finally { input.disabled = false; }
+}
+
+function atualizarChave(s) {
+  document.getElementById('cfgKey').value = '';
+  document.getElementById('cfgKey').placeholder = s.has_gemini_key ? 'Chave configurada · digite para substituir' : 'Cole sua chave';
+  document.getElementById('cfgProtecao').textContent = avisoChave(s);
+  document.getElementById('cfgRemover').hidden = ['ambiente', 'vazia'].includes(s.origem_chave);
+}
+
+async function removerChave() {
+  if (!confirm('Remover a chave salva no painel? Guarde uma cópia segura antes. Se houver chave em .env ou no ambiente, ela voltará a ser usada.')) return;
+  const res = await api('/api/settings', {method:'POST', body:JSON.stringify({gemini_api_key: ''})});
+  STATE.settings = res.settings;
+  STATE.models_status = res.models_status;
+  atualizarChave(res.settings);
+  updateSidebar();
+  refreshModelRows();
+  toast('Chave do painel removida.');
+}
+
 function viewSettings() {
   const s = STATE.settings;
   const pat = s.auto_title_pattern || 'pregao_orgao_pregoeiro';
   return `<header class="page-title"><h2>Configurações</h2></header>
     <div class="settings-stack">
+      <section class="card connection-card">
+        <h3>Privacidade dos documentos</h3>
+        <label class="privacy-mode"><input type="checkbox" onchange="alterarModo(this)" id="cfgLocal" ${somenteLocal() ? 'checked' : ''}> Somente local</label>
+        <p class="field-hint">Bloqueia novas solicitações ao Google, inclusive os testes de conexão. Você pode cadastrar pregões, editar o kit e exportar planilhas. O que já foi enviado não pode ser recolhido.</p>
+      </section>
       <section class="card connection-card"><h3>Conexão com o Gemini</h3>
         <div class="field"><label for="cfgKey">Chave da API</label>
-        <input type="password" id="cfgKey" autocomplete="new-password" placeholder="${s.has_gemini_key ? 'Chave salva · digite para substituir' : 'Cole sua chave'}"></div>
+        <input type="password" id="cfgKey" autocomplete="new-password" placeholder="${s.has_gemini_key ? 'Chave configurada · digite para substituir' : 'Cole sua chave'}"></div>
+        <p class="field-hint" id="cfgProtecao">${esc(avisoChave(s))}</p>
         <div class="row-flex"><button class="btn btn-primary" onclick="saveSettings()">Salvar configurações</button>
-        <button class="btn" onclick="testConn()">Testar conexão</button></div>
+        <button class="btn" id="cfgTest" ${somenteLocal() ? 'disabled' : ''} onclick="testConn()">Testar conexão</button>
+        <button class="btn" id="cfgRemover" ${['ambiente','vazia'].includes(s.origem_chave) ? 'hidden' : ''} onclick="removerChave()">Remover chave</button></div>
+        <p class="field-hint">O teste e a detecção de modelos contatam o Google sem enviar editais. Para analisar documentos, você confirma cada operação.</p>
         <div id="connStatus" role="status"></div>
       </section>
       <details class="setting-group"><summary>Preferências do pregão</summary><div class="setting-body">
@@ -1520,7 +1633,7 @@ function viewSettings() {
         <div class="field"><label for="cfgCooldown">Intervalo entre tentativas (s)</label><input type="number" id="cfgCooldown" min="15" max="600" step="15" value="${esc(s.model_cooldown_sec || '90')}"></div></div>
         <button class="btn" onclick="saveSettings()">Salvar opções</button>
         <div class="model-list"><h4>Prioridade dos modelos</h4>
-        <div class="row-flex"><button class="btn btn-sm" onclick="discoverModels()">Detectar modelos</button><button class="btn btn-sm" onclick="resetHealth()">Redefinir disponibilidade</button></div>
+        <div class="row-flex"><button class="btn btn-sm" id="cfgDiscover" ${somenteLocal() ? 'disabled' : ''} onclick="discoverModels()">Detectar modelos</button><button class="btn btn-sm" onclick="resetHealth()">Redefinir disponibilidade</button></div>
         <div class="tbl-wrap"><table><thead><tr><th>Ordem</th><th>Modelo</th><th>Estado</th><th>Ações</th></tr></thead><tbody id="cfgModelRows">${modelRows()}</tbody></table></div>
         <label for="newModelId">Adicionar modelo</label><div class="row-flex"><input type="text" id="newModelId" placeholder="Identificador do modelo"><button class="btn" onclick="addCustomModel()">Adicionar</button></div>
         <p class="model-note" id="cfgLog">${esc(s.last_routing_log || '')}</p></div>
@@ -1542,8 +1655,7 @@ async function saveSettings() {
       auto_title_pattern: document.getElementById('cfgAutoPat').value,
     }),
   });
-  document.getElementById('cfgKey').value = '';
-  document.getElementById('cfgKey').placeholder = res.settings.has_gemini_key ? 'Chave salva · digite para substituir' : 'Cole sua chave';
+  atualizarChave(res.settings);
   STATE.settings = res.settings;
   STATE.models_status = res.models_status || STATE.models_status;
   refreshModelRows();
@@ -1651,7 +1763,7 @@ window.addEventListener('unhandledrejection', event => {
   try {
     await refreshState();
     if (location.hash === '#precos') {
-      const recente = STATE.pregoes.find(p => p.spec_json && p.spec_json !== '[]');
+      const recente = STATE.pregoes.find(p => p.tem_kit);
       if (recente) {
         STATE.tab = 't4';
         await go('station', recente.id);

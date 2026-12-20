@@ -41,7 +41,7 @@ class ConexaoDeTeste:
         pass
 
 
-class Projeto(unittest.TestCase):
+class PainelBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
@@ -52,7 +52,10 @@ class Projeto(unittest.TestCase):
             cls.enterClassContext(patch.object(db, key, str(path)))
         import iniciar
         cls.app = iniciar
-        cls.enterClassContext(patch.object(GeminiRestClient, "_post_raw", side_effect=AssertionError("Teste offline")))
+        cls.enterClassContext(patch.object(iniciar, "PREGOES_DIR", db.PREGOES_DIR))
+        cls.enterClassContext(patch("agents.orchestrator.PREGOES_DIR", db.PREGOES_DIR))
+        db.init_db()
+        cls.enterClassContext(patch("core.gemini_rest.urlopen", side_effect=AssertionError("Teste offline")))
 
     def setUp(self):
         self.anexo = {"name": "Edital.txt", "data_b64": base64.b64encode(b"Edital de teste").decode()}
@@ -71,6 +74,14 @@ class Projeto(unittest.TestCase):
         self.assertEqual(resp.status, esperado, dados[:200])
         return dados if bruto else json.loads(dados)
 
+    def texto_da_planilha(self):
+        # Testa o mesmo download usado no navegador sem depender de caminhos internos.
+        arquivo = self.root / f"download_{self.pid}.xlsx"
+        arquivo.write_bytes(self.api(self.rota + "excel", bruto=True))
+        return read_xlsx_to_text(arquivo)
+
+
+class Projeto(PainelBase):
     def test_precos_e_bdi(self):
         self.api(self.rota+"save-spec", {"items": [{"equipamento":"Monitor", "quantidade":1, "preco_unitario":100}]})
         ns = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -160,8 +171,8 @@ class Projeto(unittest.TestCase):
             self.assertTrue(all(i["marca"] and i["modelo"] and len(i["opcoes_modelos"])==2 for i in kit))
             self.assertTrue(all(i["status_aderencia"]=="Revisão Manual" for i in kit))
             self.assertIn("serviço de conexão",kit[11]["observacao_tecnica"].lower())
-            out = self.api(self.rota+"agent5", {"margin_pct":0})
-            planilha = read_xlsx_to_text(out["pregao"]["ai_excel_path"])
+            self.api(self.rota+"agent5", {"margin_pct":0})
+            planilha = self.texto_da_planilha()
             for item in kit:
                 for opcao in item["opcoes_modelos"]:
                     self.assertIn(opcao["modelo"],planilha)
@@ -199,8 +210,8 @@ class Projeto(unittest.TestCase):
         self.assertEqual((it["modelo"],it["status_aderencia"]),("B","Não atende"))
         self.assertIn("2 de 3",it["indicacao"])
         self.assertTrue(it["datasheet_url"].endswith("/B"))
-        planilha = self.api(self.rota+"agent5", {"margin_pct":0})
-        conteudo = read_xlsx_to_text(planilha["pregao"]["ai_excel_path"])
+        self.api(self.rota+"agent5", {"margin_pct":0})
+        conteudo = self.texto_da_planilha()
         for trecho in ["Marca QA B","2 de 3","Não atende","5 usuários"]:
             self.assertIn(trecho,conteudo)
 
@@ -266,7 +277,9 @@ class Projeto(unittest.TestCase):
         antes = db.list_pregoes()
         self.api("/api/pregoes",{"files":[self.anexo,self.anexo]},400)
         self.assertEqual(len(db.list_pregoes()),len(antes))
-        self.api(self.rota+"agent6", {"filename":"teste.xlsx","data_b64":""},400)
+        token = self.api("/api/confirmar-envio", {"destino":self.rota+"agent6","confirmado":True})["autorizacao"]
+        falha = self.api(self.rota+"agent6", {"filename":"teste.xlsx","data_b64":"","autorizacao":token},400)
+        self.assertIn("Gere a planilha", falha["error"])
         with closing(sqlite3.connect(db.DB_PATH)) as conn:
             self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0],"ok")
 
@@ -277,7 +290,7 @@ class Projeto(unittest.TestCase):
         self.api(self.rota+"save-spec",{"items":[{"equipamento":"Item da primeira planilha","quantidade":2}]})
         res = self.api(self.rota+"agent5",{"margin_pct":0})
         self.assertTrue(res["pregao"]["has_excel"])
-        self.assertIn("Item da primeira planilha",read_xlsx_to_text(res["pregao"]["ai_excel_path"]))
+        self.assertIn("Item da primeira planilha",self.texto_da_planilha())
 
     def test_modelo_indisponivel_utiliza_o_seguinte(self):
         client = GeminiRestClient(api_key="teste-local",api_mode="ai_studio")
